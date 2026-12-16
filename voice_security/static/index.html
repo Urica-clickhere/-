@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23086453'/%3E%3Cpath d='M16 26V15M16 21Q5 20 6 12Q16 12 16 21M16 17Q17 8 26 9Q25 18 16 17' stroke='%23d2edba' stroke-width='2' fill='%23d2edba'/%3E%3C/svg%3E">
+<title>小禾 · AI 语音陪伴</title>
+<style>
+  :root{--ink:#183f38;--pine:#086453;--soft:#496761;--paper:#fffef9;--line:#dce4db;--rust:#9b3f2a;color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--ink);background:#f6f6ed;font-family:"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:18px;line-height:1.58}
+  button,input{font:inherit;color:inherit}
+  button{background:none;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;border-radius:14px;min-height:48px;font-weight:600;transition:background .15s}
+  button:hover:not(:disabled){background-color:#e7eee4}
+  button:disabled{opacity:.58;cursor:default}
+  button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #bb6822;outline-offset:4px}
+  .icon{width:23px;height:23px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  [hidden]{display:none!important}
+  header,main,footer{width:min(960px,92%);margin-inline:auto}
+  header,.brand,.row,.controls,.settings,.chip,.topline,.status,form,footer{display:flex;align-items:center}
+  header{justify-content:space-between;gap:10px;margin-block:clamp(15px,4vh,44px) clamp(16px,3vh,32px)}
+  .brand{gap:11px}.brand strong{font-size:28px;letter-spacing:.05em}.brand small{padding-left:11px;border-left:1px solid #bfcfc3;color:var(--soft);font-size:17px}
+  .row{gap:6px}header button{font-size:17px}
+  .dot{width:10px;height:10px;display:inline-block;background:#ad6926;border-radius:50%}
+  .dot.ok{background:#138363}
+  main{border:1px solid #dce4d7;border-radius:32px;background:var(--paper);overflow:hidden;box-shadow:0 16px 42px #3859310a}
+  .answer{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-start;min-height:clamp(220px,34vh,335px);padding:clamp(24px,4vw,48px);background:linear-gradient(115deg,#fcf6e5 24%,#f9edd1 95%)}
+  .land{position:absolute;width:100%;height:100%;bottom:0;right:0;z-index:-1}
+  .sun{position:absolute;width:clamp(110px,17vw,186px);height:auto;right:8%;bottom:22%;z-index:-2}
+  .topline{gap:15px;color:#655631;font-weight:600;min-height:46px}
+  #play{padding:5px 12px;min-height:42px;background:#ffffffb5;border:1px solid #dedac9;font-size:16px;color:var(--pine);border-radius:24px}
+  #play:hover{background:white}
+  #answer{font-size:clamp(24px,3vw,32px);font-weight:600;line-height:1.62;margin:12px 0 0;max-width:68%;overflow-wrap:anywhere;white-space:pre-line;text-wrap:balance}
+  #answer.welcome{font-size:clamp(28px,4vw,42px);letter-spacing:.01em}
+  #intro{margin:6px 0 26px;font-size:clamp(17px,2vw,21px);color:var(--soft);max-width:70%}
+  .answer.long{min-height:0;padding-block:26px 38px}
+  .answer.long #answer{max-width:100%;font-size:clamp(21px,2.8vw,27px);max-height:40vh;overflow:auto}
+  .answer.long svg:not(.icon){display:none}
+  .action{padding:20px clamp(18px,4vw,48px) 26px}
+  .status{min-height:44px;gap:12px;justify-content:center;text-align:center;font-size:19px;margin:0 0 14px;color:var(--soft)}
+  .status.warn,#notice{color:var(--rust)}
+  .levels{height:28px;display:inline-flex;align-items:center;gap:4px}
+  .levels i{height:var(--h);width:4px;background:var(--pine);border-radius:8px;transform:scaleY(.25);transition:transform .08s}
+  .controls{justify-content:center;gap:14px}
+  .main{font-size:24px;padding:15px 26px;min-height:70px;border-radius:35px;flex:0 1 340px;background:var(--pine);color:white}
+  button.main:hover:not(:disabled),button.send:hover:not(:disabled){background:#074d40}
+  .main.on{background:var(--rust);flex-basis:222px}
+  button.main.on:hover{background:#803422}
+  .main .icon{width:30px;height:30px}
+  #finish{flex:0 1 215px;font-size:22px;border:2px solid #a7c7b6;min-height:68px;border-radius:35px}
+  .settings{justify-content:center;gap:32px;margin:12px 0 14px;flex-wrap:wrap}
+  .chip{font-size:17px;cursor:pointer;min-height:44px;gap:9px;user-select:none}
+  .chip input{appearance:none;margin:0;width:44px;height:26px;background:#74857d;border-radius:20px;cursor:pointer}
+  .chip input:checked{background:var(--pine)}
+  .chip input::before{content:"";display:block;border-radius:50%;background:white;margin:4px;width:18px;height:18px}
+  .chip input:checked::before{margin-left:22px}
+  .chip:has(input:disabled){opacity:.62;cursor:default}
+  .chip input:disabled{cursor:default}
+  form{padding:7px;gap:8px;background:white;border:1.5px solid #afc4b9;border-radius:20px}
+  form:focus-within{outline:2px solid var(--pine)}
+  #text{width:100%;min-width:0;border:0;background:transparent;padding:8px 10px;outline:0;font-size:20px}
+  #text::placeholder{color:#62756e}
+  .send{background:var(--pine);color:white;flex:none}
+  #notice{text-align:center;font-size:16px;margin:14px 0 0}
+  footer{justify-content:center;text-align:left;gap:9px;margin-block:18px 26px;font-size:16px;color:var(--soft)}
+  footer .icon{align-self:flex-start;margin-top:2px}
+  dialog{border:1px solid var(--line);border-radius:23px;width:min(440px,91%);padding:26px;color:var(--ink);background:var(--paper)}
+  dialog::backdrop{background:#0b251f66}
+  dialog h2{margin:0 0 16px;font-size:24px}
+  dialog p{font-size:17px;overflow-wrap:anywhere}
+  dialog .row{justify-content:flex-end}
+  .solid{background:var(--pine);color:white}
+  button.solid:hover{background:#074d40}
+  @media(max-width:650px){
+    body{font-size:16px}
+    header{gap:0;margin-block:14px}
+    .brand{gap:7px}.brand strong{font-size:22px}.brand small{display:none}.brand svg{width:36px}
+    header button{font-size:15px;padding-inline:8px;gap:5px}.row{gap:2px}header .icon{width:19px}
+    main{border-radius:23px}
+    .answer{padding:20px 20px 46px;min-height:230px}
+    .topline{font-size:16px;gap:10px}
+    #intro{font-size:17px;margin:7px 0 10px;max-width:65%}
+    #answer,#answer.welcome{max-width:100%;font-size:24px}
+    #answer.welcome{font-size:clamp(21px,6.1vw,28px)}
+    .sun{bottom:8%;right:4%;width:26%}
+    .answer:not(:has(.welcome)) .sun{display:none}
+    .action{padding:14px 14px 20px}
+    .status{font-size:17px;gap:7px;margin-bottom:10px}
+    .controls{gap:8px}
+    .main,#finish{min-height:60px;font-size:20px;padding:9px 12px}
+    .main.on,#finish{font-size:18px}
+    .main .icon{width:24px;height:24px}
+    .settings{gap:16px;margin:11px 0 14px}
+    .chip{font-size:16px;gap:6px}
+    #text{font-size:17px;padding:6px}
+    .send{padding:9px 15px}.send svg{display:none}
+    footer{font-size:15px}
+  }
+  @media(max-width:360px){.brand svg{display:none}.chip{font-size:15px}.chip input{width:38px}.chip input:checked::before{margin-left:16px}.settings{gap:12px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></symbol>
+</svg>
+<header>
+  <div class="brand">
+    <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+      <rect width="44" height="44" rx="15" fill="#086453"/>
+      <path d="M22 35V19M22 28Q8 28 8 16Q20 15 22 28M22 23Q23 11 35 12Q34 24 22 23" fill="#d2edba" stroke="#d2edba" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="19" cy="10.5" r="4" fill="#ffcb6b"/>
+    </svg>
+    <strong>小禾</strong><small>AI 语音陪伴</small>
+  </div>
+  <div class="row">
+    <button id="health" aria-haspopup="dialog"><span class="dot"></span><span id="healthText">连接中</span></button>
+    <button id="reset" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2.4 8M4 4v6h6"/></svg>清空对话</button>
+  </div>
+</header>
+<main>
+  <section class="answer" aria-label="小禾的回复">
+    <svg class="sun" viewBox="0 0 180 180" aria-hidden="true">
+      <circle cx="90" cy="90" r="89" fill="#fac055" opacity=".21"/>
+      <circle cx="90" cy="90" r="73" fill="#ffca60"/>
+      <g stroke="#845323" stroke-width="4.6" fill="none" stroke-linecap="round">
+        <path d="M46 83q7-11 14 0m33 0q7-11 14 0M68 98q9 11 18 0"/>
+      </g>
+      <g fill="#ee885c" opacity=".67"><ellipse cx="39" cy="98" rx="12" ry="7"/><ellipse cx="115" cy="98" rx="12" ry="7"/></g>
+    </svg>
+    <svg class="land" viewBox="0 0 960 300" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#d0dfbc" d="M310 300Q587 203 836 255L960 299V300"/>
+      <path fill="#a4c6aa" d="M572 300Q749 278 851 224Q916 192 960 201V300"/>
+      <path fill="#729f89" d="M728 300Q841 235 960 256V300"/>
+      <path fill="#ecdfb5" d="M0 259Q122 247 324 300H0"/>
+    </svg>
+    <div class="topline">
+      <span id="caption">AI 陪伴助手</span>
+      <button id="play" hidden><svg class="icon" aria-hidden="true"><use href="#sound"/></svg><span>再听一遍</span></button>
+    </div>
+    <h1 id="answer" class="welcome" aria-live="polite">您好，今天过得怎么样？</h1>
+    <p id="intro">聊聊今天的小事，或是您惦记的人。</p>
+  </section>
+  <section class="action" aria-label="对话控制">
+    <div class="status">
+      <span class="levels" hidden aria-hidden="true"><i style="--h:12px"></i><i style="--h:22px"></i><i style="--h:28px"></i><i style="--h:22px"></i><i style="--h:12px"></i></span>
+      <span role="status" id="status">正在连接本机服务…</span>
+    </div>
+    <div class="controls">
+      <button class="main" id="call" disabled><svg class="icon" aria-hidden="true"><use href="#mic"/></svg><span>开始说话</span></button>
+      <button id="finish" hidden>我说完了</button>
+    </div>
+    <div class="settings">
+      <label class="chip" title="多等一会儿再接话，开始语音前可切换"><input type="checkbox" id="slow" role="switch" checked>慢速等待</label>
+      <label class="chip"><input type="checkbox" id="auto" role="switch" checked>自动朗读</label>
+    </div>
+    <form id="form" autocomplete="off">
+      <input id="text" aria-label="输入要说的话" maxlength="4096" required placeholder="也可以在这里打字" autocomplete="off" spellcheck="false" autocorrect="off">
+      <button class="send" type="submit" disabled>发送<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+    </form>
+    <p id="notice" role="status" hidden></p>
+  </section>
+</main>
+<footer>
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 4v5q0 7-9 11-9-4-9-11V6zM8 12l3 3 5-6"/></svg>
+  页面只显示 AI 的回复。请勿提供真实的密码、验证码或银行卡号。
+</footer>
+<dialog id="info" aria-labelledby="infoTitle">
+  <h2 id="infoTitle">本机服务</h2>
+  <p id="asr">正在检查语音识别…</p><p id="llm"></p><p id="tts"></p>
+  <p>语音开启后可以连续说话。回复和朗读期间暂停收音。慢速等待会给您多留一点时间想一想。</p>
+  <div class="row"><button id="check">重新检查</button><button class="solid" id="return">返回</button></div>
+</dialog>
+<dialog id="confirm" aria-labelledby="clearTitle">
+  <h2 id="clearTitle">清空本次对话？</h2>
+  <p>将停止语音、移除当前回复，并清空本次对话的上下文。</p>
+  <div class="row"><button id="back" autofocus>取消</button><button class="solid" id="clear">确认清空</button></div>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const call = $('call'), finish = $('finish'), play = $('play'), area = $('text'), synth = window.speechSynthesis;
+const hello = $('answer').textContent;
+let session = crypto.randomUUID(), link = null, request = null, speech = null, clearing = false;
+let ready = false, replay = '', voice = null, serverVoice = false, retry = 0;
+const listening = () => link && ['listening', 'pending'].includes(link.state);
+function show(message, warning = false) {
+  $('status').textContent = message;
+  $('status').parentNode.classList.toggle('warn', warning);
+  draw();
+}
+function notify(message = '') {
+  $('notice').textContent = message;
+  $('notice').hidden = !message;
+}
+function draw() {
+  const recording = !!listening();
+  document.querySelector('.levels').hidden = !recording;
+  call.disabled = !link && (!ready || !!request || clearing);
+  call.classList.toggle('on', !!link);
+  call.querySelector('use').setAttribute('href', link ? '#stop' : '#mic');
+  call.querySelector('span').textContent = link ? '结束语音' : '开始说话';
+  finish.hidden = !recording;
+  $('slow').disabled = !!link;
+  area.disabled = !!link || !!request || clearing;
+  area.placeholder = link ? '结束语音后可打字' : '也可以在这里打字';
+  $('form').querySelector('button').disabled = area.disabled || !area.value.trim();
+  play.hidden = !speech && (!replay || !(voice || serverVoice) || !!request || !!link);
+  play.querySelector('use').setAttribute('href', speech ? '#stop' : '#sound');
+  play.querySelector('span').textContent = speech ? '停止朗读' : '再听一遍';
+  $('reset').disabled = clearing;
+}
+function chooseVoice() {
+  // Do not use network voices or send model replies off the device.
+  const local = synth ? synth.getVoices().filter(v => v.localService && /^zh([-_]|$)/i.test(v.lang)) : [];
+  voice = local.find(v => /^zh[-_]CN/i.test(v.lang)) || local[0] || null;
+  $('tts').textContent = voice ? '浏览器本机朗读　' + voice.name : serverVoice ?
+    '中文朗读　由本机语音服务提供' : '本机未找到中文朗读声音，回复会以文字显示。';
+  $('auto').disabled = !(voice || serverVoice);
+  if (!(voice || serverVoice)) $('auto').checked = false;
+  else if (!$('auto').dataset.changed) $('auto').checked = true;
+  draw();
+}
+if (synth) synth.addEventListener('voiceschanged', chooseVoice);
+chooseVoice();
+async function health() {
+  $('check').disabled = true;
+  try {
+    const response = await fetch('/health', {cache:'no-store', signal:AbortSignal.timeout(12000)});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    ready = !!data.asr_ready && !!navigator.mediaDevices?.getUserMedia && !!window.AudioContext;
+    serverVoice = data.tts_ready === true;
+    $('asr').textContent = data.asr_ready ? '语音识别　' + (data.backend || '已就绪') : '语音识别尚未就绪。';
+    $('llm').textContent = data.dialogue_ready ? '对话模型　' + (data.model || '已就绪') : '当前使用基础回复。';
+    $('healthText').textContent = ready ? (data.dialogue_ready ? '服务正常' : '基础对话') : '文字模式';
+    document.querySelector('.dot').classList.toggle('ok', ready && !!data.dialogue_ready);
+    if (!link && !request && !speech) {
+      show(ready ? '点一下开始说话，您慢慢讲。' : '语音暂不可用，可以打字和我聊。', !ready);
+    }
+  } catch {
+    ready = false;
+    serverVoice = false;
+    $('healthText').textContent = '连接失败';
+    document.querySelector('.dot').classList.remove('ok');
+    $('asr').textContent = '暂时无法连接本机服务，请检查服务是否启动。';
+    $('llm').textContent = '';
+    if (!link && !request && !speech) show('本机服务未连接，请点上方重新检查。', true);
+  } finally { $('check').disabled = false; chooseVoice(); }
+}
+$('health').onclick = () => { $('info').showModal(); health(); };
+$('return').onclick = () => $('info').close();
+$('check').onclick = health;
+health();
+
+// Playback has a single owner. Only the current utterance may rearm a live microphone.
+function stopSpeech(resume = false) {
+  if (!speech) return;
+  const old = speech;
+  speech = null;
+  clearTimeout(old.timeout);
+  old.dispose();
+  if (resume) old.done();
+  draw();
+}
+async function read(done) {
+  stopSpeech();
+  // replay is set only from an ordinary server reply, never from the input field.
+  const text = replay;
+  if (!text || !(voice || serverVoice)) { done(); return; }
+  const job = {done, dispose() {}};
+  speech = job;
+  function complete(error) {
+    if (speech !== job) return;
+    clearTimeout(job.timeout);
+    speech = null;
+    job.dispose();
+    if (error) notify('本机朗读暂不可用，您可以看文字。');
+    done();
+  }
+  const duration = Math.max(30000, text.length * 800);
+  try {
+    if (voice) {
+      const sound = new SpeechSynthesisUtterance(text);
+      sound.voice = voice;
+      sound.lang = voice.lang;
+      sound.rate = .9;
+      job.dispose = () => { sound.onend = sound.onerror = null; synth.cancel(); };
+      sound.onend = () => complete(false);
+      sound.onerror = () => complete(true);
+      job.timeout = setTimeout(() => complete(true), duration);
+      show('正在朗读…');
+      synth.speak(sound);
+      return;
+    }
+    // Keep capture paused through local WAV generation, playback, and cancellation.
+    const controller = new AbortController();
+    const audio = new Audio();
+    let url;
+    job.dispose = () => {
+      controller.abort();
+      audio.onended = audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      if (url) URL.revokeObjectURL(url);
+    };
+    show('正在准备朗读…');
+    job.timeout = setTimeout(() => complete(true), 16000);
+    const response = await fetch('/speak', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text}), signal:controller.signal, cache:'no-store'});
+    if (!response.ok || !/^audio\/wav\b/i.test(response.headers.get('Content-Type') || '')) throw Error();
+    const wav = await response.blob();
+    if (speech !== job) return;
+    clearTimeout(job.timeout);
+    job.timeout = setTimeout(() => complete(true), duration);
+    url = URL.createObjectURL(wav);
+    audio.onended = () => complete(false);
+    audio.onerror = () => complete(true);
+    audio.src = url;
+    await audio.play();
+    if (speech === job) show('正在朗读…');
+  } catch { complete(true); }
+}
+function display(data, socket = null) {
+  if (typeof data.reply !== 'string' || !data.reply.trim()) throw Error();
+  const guarded = data.intent === 'privacy' || !!data.risk?.length;
+  const wait = data.intent === 'wait';
+  $('answer').textContent = data.reply;
+  $('answer').scrollTop = 0;
+  $('answer').classList.remove('welcome');
+  $('intro').hidden = true;
+  $('caption').textContent = data.intent === 'privacy' ? 'AI 隐私提醒' :
+    data.source === 'fallback' ? '小禾 · 基础回复' : '小禾的回复 · AI';
+  document.querySelector('.answer').classList.toggle('long', data.reply.length > 30 || data.reply.includes('\n'));
+  replay = guarded || wait ? '' : data.reply;
+  const done = () => {
+    if (socket) rearm(socket);
+    else show(wait ? '您慢慢想，我在这里。' : '您可以接着说，也可以打字。');
+  };
+  if ($('auto').checked && replay) read(done);
+  else done();
+}
+play.onclick = () => speech ? stopSpeech(true) : read(() => show('朗读已结束。'));
+$('auto').onchange = () => {
+  $('auto').dataset.changed = 'yes';
+  if (!$('auto').checked) stopSpeech(true);
+};
+area.oninput = draw;
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  if (request || link || clearing || !area.value.trim()) return;
+  stopSpeech();
+  notify();
+  const controller = new AbortController();
+  request = controller;
+  const body = JSON.stringify({text:area.value.trim(), session_id:session});
+  area.value = '';
+  show('正在想怎么回答您…');
+  const timeout = setTimeout(() => controller.abort(), 70000);
+  try {
+    const response = await fetch('/dialogue', {method:'POST', headers:{'Content-Type':'application/json'}, body, signal:controller.signal, cache:'no-store'});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (request !== controller) return;
+    request = null;
+    display(data);
+  } catch {
+    if (request === controller) { request = null; show('这次没能收到回复，请稍后再试。', true); }
+    else if (request === null && !controller.signal.aborted) show('暂时没有回复，请再试一次。', true);
+  } finally { clearTimeout(timeout); draw(); }
+};
+
+// The browser normally resamples to 16 kHz. If the device forces another rate,
+// integrate each source sample over its fractional overlap with 16 kHz bins.
+// Keep phase across render blocks. Each WebSocket message is 320 int16 samples.
+function installWorklet() {
+  class Mic extends AudioWorkletProcessor {
+    constructor() {
+      super();
+      this.epoch = 0;
+      this.clear();
+      this.port.onmessage = ({data}) => {
+        if (data.finish && this.epoch) {
+          if (this.pos) this.send();
+          this.port.postMessage({epoch:this.epoch, finish:true});
+        }
+        this.epoch = data.epoch || 0;
+        this.clear();
+      };
+    }
+    clear() {
+      this.buf = new DataView(new ArrayBuffer(640));
+      this.pos = this.phase = this.sum = this.peak = 0;
+    }
+    send() {
+      const frame = this.buf.buffer;
+      this.port.postMessage({epoch:this.epoch, frame, peak:this.peak}, [frame]);
+      this.buf = new DataView(new ArrayBuffer(640));
+      this.pos = this.peak = 0;
+    }
+    process(inputs) {
+      const channel = inputs[0][0];
+      if (!this.epoch || !channel) return true;
+      for (let i = 0; i < channel.length; i++) {
+        let left = 16000;
+        while (left > 0) {
+          const weight = Math.min(left, sampleRate - this.phase);
+          this.sum += channel[i] * weight;
+          left -= weight;
+          this.phase += weight;
+          if (this.phase === sampleRate) {
+            const x = Math.min(1, Math.max(-1, this.sum / sampleRate));
+            this.peak = Math.max(this.peak, Math.abs(x));
+            this.buf.setInt16(this.pos, Math.round(x < 0 ? x * 32768 : x * 32767), true);
+            this.pos += 2;
+            this.phase = this.sum = 0;
+            if (this.pos === 640) this.send();
+          }
+        }
+      }
+      return true;
+    }
+  }
+  registerProcessor('pcm-mic', Mic);
+}
+function closeMic(message, warn = false) {
+  const s = link;
+  link = null;
+  clearTimeout(retry);
+  if (s) {
+    clearTimeout(s.timeout);
+    s.stream?.getTracks().forEach(track => track.stop());
+    s.node?.disconnect();
+    s.src?.disconnect();
+    s.ctx?.close().catch(() => {});
+    s.ws?.close();
+    stopSpeech();
+  }
+  if (message) show(message, warn);
+  else draw();
+}
+function deadline(s, ms) {
+  clearTimeout(s.timeout);
+  s.timeout = setTimeout(() => {
+    if (link === s) closeMic('等待时间较长，已关闭麦克风。请重新开始。', true);
+  }, ms);
+}
+function arm(s) {
+  if (link !== s || speech) return;
+  clearTimeout(s.timeout);
+  s.state = 'listening';
+  s.stream.getAudioTracks()[0].enabled = true;
+  s.node.port.postMessage({epoch:++s.epoch});
+  show('麦克风已开启，您请讲。');
+}
+function rearm(s) {
+  if (link !== s) return;
+  s.state = 'paused';
+  show('准备继续听您说…');
+  // Let the final playback samples leave the audio device before unmuting.
+  clearTimeout(retry);
+  retry = setTimeout(() => arm(s), 420);
+}
+function receive(s, data) {
+  if (link !== s) return;
+  switch (data.event) {
+    case 'pending':
+      if (listening()) { s.state = 'pending'; show('我还在听，您可以继续说。'); }
+      break;
+    case 'resumed':
+      if (listening()) { s.state = 'listening'; show('麦克风已开启，您请讲。'); }
+      break;
+    case 'endpoint':
+      s.state = 'thinking';
+      s.stream.getAudioTracks()[0].enabled = false;
+      s.node.port.postMessage({epoch:0});
+      deadline(s, 90000);
+      show('已暂停收音，正在准备回复…');
+      break;
+    case 'reply':
+      clearTimeout(s.timeout);
+      display(data, s);
+      break;
+    case 'privacy':
+    case 'wait':
+      clearTimeout(s.timeout);
+      display({...data, intent:data.event}, s);
+      break;
+    case 'no_speech':
+      arm(s);
+      show('刚才没听清，您可以再说一遍。');
+      break;
+    case 'error':
+      closeMic(data.code === 'asr_unavailable' ? '语音识别不可用，请先打字。' : '本次语音未能处理，请再试一次。', true);
+      break;
+  }
+}
+async function startMic() {
+  if (!ready || request || link || clearing) return;
+  stopSpeech();
+  notify();
+  area.value = '';
+  const s = {state:'opening', epoch:0};
+  link = s;
+  show('请允许浏览器使用麦克风。');
+  try {
+    try { s.ctx = new AudioContext({sampleRate:16000}); } catch { s.ctx = new AudioContext(); }
+    if (!s.ctx.audioWorklet) throw Error();
+    await s.ctx.resume();
+    if (link !== s) return;
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if (link !== s) { stream.getTracks().forEach(t => t.stop()); return; }
+    s.stream = stream;
+    const track = stream.getAudioTracks()[0];
+    track.enabled = false;
+    track.onended = () => { if (link === s) closeMic('麦克风已断开，请检查设备。', true); };
+    show('正在连接语音服务…');
+    deadline(s, 12000);
+    const url = URL.createObjectURL(new Blob(['(' + installWorklet.toString() + ')()'], {type:'text/javascript'}));
+    try { await s.ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    if (link !== s) return;
+    s.src = s.ctx.createMediaStreamSource(stream);
+    s.node = new AudioWorkletNode(s.ctx,'pcm-mic',{channelCount:1,channelCountMode:'explicit',numberOfOutputs:0});
+    s.src.connect(s.node);
+    const address = new URL('/ws/voice', location.href);
+    address.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    address.search = new URLSearchParams({slow:$('slow').checked ? '1' : '0', session_id:session, events:'1'});
+    const ws = s.ws = new WebSocket(address);
+    ws.onopen = () => arm(s);
+    ws.onmessage = ({data}) => {
+      if (link !== s) return;
+      try { receive(s, JSON.parse(data)); }
+      catch { closeMic('语音服务返回异常，请重试。', true); }
+    };
+    ws.onclose = event => {
+      if (link === s) closeMic(event.code === 1008 ? '本段说话时间过长，请分段重试。' : '语音连接已断开，麦克风已关闭。', true);
+    };
+    ws.onerror = () => { if (link === s) closeMic('语音连接失败，请检查本机服务。', true); };
+    const bars = document.querySelectorAll('.levels i');
+    s.node.port.onmessage = ({data}) => {
+      if (link !== s || data.epoch !== s.epoch || ws.readyState !== WebSocket.OPEN) return;
+      if (!listening() && s.state !== 'finishing') return;
+      if (ws.bufferedAmount > 640 * 100) { closeMic('连接较慢，已暂停语音，请重新开始。', true); return; }
+      if (data.finish) { ws.send('finish'); s.state = 'sent'; return; }
+      ws.send(data.frame);
+      bars.forEach(bar => bar.style.transform = 'scaleY(' + Math.min(1,.25 + data.peak * 6) + ')');
+    };
+  } catch (error) {
+    if (link === s) closeMic(error.name === 'NotAllowedError' ? '麦克风没有获得授权，您可以改用打字。' : '无法打开麦克风，请检查设备或改用打字。', true);
+  }
+}
+call.onclick = () => link ? closeMic('语音已结束，麦克风已关闭。') : startMic();
+finish.onclick = () => {
+  if (!listening()) return;
+  link.state = 'finishing';
+  link.stream.getAudioTracks()[0].enabled = false;
+  link.node.port.postMessage({finish:true});
+  deadline(link, 12000);
+  show('正在发送这句话…');
+};
+$('reset').onclick = () => $('confirm').showModal();
+$('back').onclick = () => $('confirm').close();
+function release(id, keepalive = false) {
+  return fetch('/dialogue/' + encodeURIComponent(id), {method:'DELETE', keepalive, cache:'no-store'});
+}
+function shut() {
+  request?.abort();
+  request = null;
+  stopSpeech();
+  closeMic();
+  area.value = '';
+  replay = '';
+  $('caption').textContent = 'AI 陪伴助手';
+  $('answer').textContent = hello;
+  $('answer').classList.add('welcome');
+  $('intro').hidden = false;
+  document.querySelector('.answer').classList.remove('long');
+  notify();
+  draw();
+}
+$('clear').onclick = async () => {
+  $('confirm').close();
+  clearing = true;
+  const previous = session;
+  session = crypto.randomUUID();
+  shut();
+  show('正在清空对话…');
+  try {
+    const response = await release(previous);
+    if (!response.ok) throw Error();
+    show('已清空对话，可以重新开始。');
+  } catch { show('已开启新对话，未能确认旧对话已清空。', true); }
+  finally { clearing = false; draw(); }
+};
+window.addEventListener('pagehide', () => {
+  shut();
+  release(session,true).catch(() => {});
+  session = crypto.randomUUID();
+});
+window.addEventListener('pageshow', event => { if (event.persisted) health(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && link) closeMic('页面已切到后台，麦克风已关闭。');
+});
+</script>
+</body>
+</html>

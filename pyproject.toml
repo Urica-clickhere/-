@@ -4,13 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "a22-voice-security"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "cryptography>=43", "numpy>=1.26,<3"]
 
 [project.optional-dependencies]
-asr = ["faster-whisper>=1.1,<2"]
-test = ["httpx>=0.27,<0.29"]
+asr = ["sherpa-onnx==2.0.4"]
+whisper = ["faster-whisper>=1.1,<2"]
+test = ["httpx>=0.27,<0.29", "websockets>=15,<17"]
+
+[tool.setuptools.package-data]
+voice_security = ["static/*.html"]
 
 [tool.setuptools.packages.find]
 include = ["voice_security*"]

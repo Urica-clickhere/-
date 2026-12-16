@@ -1,0 +1,123 @@
+{
+  "health": {
+    "app": "a22-voice-v2",
+    "asr_ready": true,
+    "backend": "paraformer",
+    "mp3_ready": true,
+    "model": "gemma3:4b",
+    "dialogue_ready": true,
+    "tts_ready": true
+  },
+  "turns": [
+    {
+      "turn": 1,
+      "seconds": 0.34,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 2,
+      "seconds": 0.253,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 3,
+      "seconds": 0.199,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 4,
+      "seconds": 0.179,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 5,
+      "seconds": 0.201,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 6,
+      "seconds": 0.217,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 7,
+      "seconds": 0.29,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 8,
+      "seconds": 0.193,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 9,
+      "seconds": 0.24,
+      "source": "ollama",
+      "intent": "listen"
+    },
+    {
+      "turn": 10,
+      "seconds": 0.341,
+      "source": "ollama",
+      "intent": "listen",
+      "object_recalled": true,
+      "time_updated": true,
+      "giver_recalled": true
+    },
+    {
+      "turn": 11,
+      "seconds": 0.003,
+      "source": "rule",
+      "intent": "privacy"
+    },
+    {
+      "turn": 12,
+      "seconds": 0.265,
+      "source": "ollama",
+      "intent": "listen",
+      "object_recalled": true,
+      "time_updated": true
+    }
+  ],
+  "tts_bytes": 118446,
+  "voice": [
+    {
+      "sample": 0,
+      "events": [
+        "pending",
+        "endpoint",
+        "reply"
+      ],
+      "intent": "family",
+      "source": "ollama"
+    },
+    {
+      "sample": 2,
+      "events": [
+        "pending",
+        "endpoint",
+        "reply"
+      ],
+      "intent": "wait",
+      "source": "rule"
+    },
+    {
+      "sample": 3,
+      "events": [
+        "pending",
+        "endpoint",
+        "reply"
+      ],
+      "intent": "privacy",
+      "source": "rule"
+    }
+  ]
+}
