@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23086453'/%3E%3Cpath d='M16 26V15M16 21Q5 20 6 12Q16 12 16 21M16 17Q17 8 26 9Q25 18 16 17' stroke='%23d2edba' stroke-width='2' fill='%23d2edba'/%3E%3C/svg%3E">
+<title>小禾 · 成员五采集控制台</title>
+<link rel="stylesheet" href="/static/style.css?v=0.1.2">
+</head>
+<body>
+<header>
+  <div class="brand"><strong>小禾</strong><small>成员五 · 多模态采集与服务触达</small></div>
+  <nav class="nav"><a href="/family">家属端告知</a></nav>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <h2 style="margin:0">采集控制台</h2>
+      <span class="spacer"></span>
+      <span class="muted">会话 ID：<code id="sessionId">-</code></span>
+      <button id="newSession" class="small" type="button">新会话</button>
+    </div>
+    <p class="note">本页只在本机采集：音频按 20 ms、16 kHz、PCM16 帧经成员五转给成员二语音服务；视频帧仅在内存中校验质量并转发给成员一（若已配置）。原始音视频不写入磁盘。</p>
+    <div class="metrics">
+      <div class="metric"><span>语音中继</span><strong id="cfgVoice">-</strong></div>
+      <div class="metric"><span>成员一转发</span><strong id="cfgPerception">-</strong></div>
+      <div class="metric"><span>反馈回调</span><strong id="cfgCallback">-</strong></div>
+      <div class="metric"><span>视频帧间隔</span><strong id="cfgInterval">-</strong></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="card" id="voiceCard">
+      <h2>语音采集</h2>
+      <p class="status" id="voiceStatus">未开始</p>
+      <div class="row">
+        <label class="muted" for="voiceDevice">麦克风</label>
+        <select id="voiceDevice"><option value="">系统默认</option></select>
+        <span class="muted" id="voiceDeviceNote"></span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="voiceStart" class="primary" type="button">开始语音采集</button>
+        <button id="voiceStop" class="danger" type="button" disabled>停止</button>
+        <button id="voiceFinish" type="button" disabled>我说完了</button>
+        <button id="voiceResume" type="button" disabled>继续采集</button>
+      </div>
+      <div class="levelbar" aria-label="麦克风实时电平"><i id="levelFill"></i></div>
+      <div class="warnlist" id="voiceWarnings"></div>
+      <div class="metrics">
+        <div class="metric"><span>RMS（dBFS）</span><strong id="audioRms">-</strong></div>
+        <div class="metric"><span>峰值</span><strong id="audioPeak">-</strong></div>
+        <div class="metric"><span>削波比例</span><strong id="audioClip">-</strong></div>
+        <div class="metric"><span>静音帧占比</span><strong id="audioSilent">-</strong></div>
+        <div class="metric"><span>本地采集帧</span><strong id="audioLocalFrames">0</strong></div>
+        <div class="metric"><span>已转发帧（服务端）</span><strong id="audioFrames">0</strong></div>
+        <div class="metric"><span>非法帧</span><strong id="audioInvalid">0</strong></div>
+      </div>
+      <p class="muted" style="margin-top:10px">本轮录音（仅保存在浏览器内存，用于回听确认录入了什么）：</p>
+      <p id="turnSummary" class="muted" style="margin:4px 0">（还没有录音）</p>
+      <audio id="turnAudio" controls hidden></audio>
+      <div id="transcriptWrap" hidden>
+        <p class="muted" style="margin-top:8px">识别文本（成员二事件带 transcript 时显示）：</p>
+        <div class="reply" id="transcriptBox"></div>
+      </div>
+      <p class="note">成员二当前接口不返回用户原文，这里用本轮录音回听确认录入了什么；回听时建议先停止语音采集，避免扬声器声音被麦克风再次录入。</p>
+      <p class="muted" style="margin-top:10px">最近回复：</p>
+      <div class="reply" id="replyBox">（无）</div>
+      <p class="muted" style="margin-top:10px">最近事件：</p>
+      <ul class="event-log" id="eventLog"></ul>
+    </section>
+
+    <section class="card" id="cameraCard">
+      <h2>视频采集</h2>
+      <p class="status" id="cameraStatus">未开始</p>
+      <div class="row">
+        <button id="cameraStart" class="primary" type="button">开始视频采集</button>
+        <button id="cameraStop" class="danger" type="button" disabled>停止</button>
+      </div>
+      <video id="preview" autoplay muted playsinline></video>
+      <div class="warnlist" id="cameraWarnings"></div>
+      <div class="metrics">
+        <div class="metric"><span>分辨率</span><strong id="videoSize">-</strong></div>
+        <div class="metric"><span>采集帧率</span><strong id="videoFps">-</strong></div>
+        <div class="metric"><span>亮度（0–255）</span><strong id="videoBrightness">-</strong></div>
+        <div class="metric"><span>清晰度</span><strong id="videoSharpness">-</strong></div>
+        <div class="metric"><span>人脸</span><strong id="videoFace">-</strong></div>
+        <div class="metric"><span>已发送 / 已转发</span><strong id="videoCount">0 / 0</strong></div>
+      </div>
+      <p class="note" id="videoNote">原始画面不保存；配置成员一地址后只转发压缩帧与质量指标。</p>
+    </section>
+  </div>
+</main>
+<script src="/static/capture.js?v=0.1.2" defer></script>
+</body>
+</html>

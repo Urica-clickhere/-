@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from fastapi.testclient import TestClient
+
+from capture_service import APP_ID, __version__
+from capture_service.app import create_app
+from tests.helpers import make_settings, notice_payload
+
+
+class PageAndStatusTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data_dir = Path(tmp.name)
+        app = create_app(make_settings(self.data_dir, frame_interval_ms=750, resume_delay_ms=1234))
+        self.client = self.enterContext(TestClient(app))
+
+    def test_pages_and_static_assets(self):
+        capture = self.client.get("/")
+        self.assertEqual(capture.status_code, 200)
+        self.assertIn("采集控制台", capture.text)
+        self.assertIn("/static/capture.js", capture.text)
+        self.assertIn("voiceDevice", capture.text)
+        self.assertIn("audioLocalFrames", capture.text)
+        self.assertIn("turnAudio", capture.text)
+        self.assertIn("levelFill", capture.text)
+        self.assertEqual(self.client.get("/capture").status_code, 200)
+
+        family = self.client.get("/family")
+        self.assertEqual(family.status_code, 200)
+        self.assertIn("家属告知", family.text)
+        self.assertIn("/static/family.js", family.text)
+
+        script = self.client.get("/static/capture.js")
+        self.assertEqual(script.status_code, 200)
+        self.assertIn("/ws/capture", script.text)
+        family_script = self.client.get("/static/family.js")
+        self.assertEqual(family_script.status_code, 200)
+        self.assertIn("/family-notices", family_script.text)
+        self.assertEqual(self.client.get("/static/style.css").status_code, 200)
+
+    def test_config_and_health(self):
+        config = self.client.get("/api/config").json()
+        self.assertEqual(config["app"], APP_ID)
+        self.assertEqual(config["version"], __version__)
+        self.assertTrue(config["voice_relay_enabled"])
+        self.assertFalse(config["perception_configured"])
+        self.assertFalse(config["callback_configured"])
+        self.assertEqual(config["frame_interval_ms"], 750)
+        self.assertEqual(config["resume_delay_ms"], 1234)
+        self.assertIn("thresholds", config)
+
+        health = self.client.get("/health").json()
+        self.assertEqual(health["app"], APP_ID)
+        self.assertEqual(health["notices"], 0)
+        self.assertEqual(health["feedback"], 0)
+        self.assertEqual(health["pending_callbacks"], 0)
+        self.assertEqual(health["failed_callbacks"], 0)
+
+    def test_health_reflects_data(self):
+        created = self.client.post("/family-notices", json=notice_payload("n-health"))
+        self.assertEqual(created.status_code, 201)
+        feedback = self.client.post("/family-notices/n-health/feedback", json={"action": "helpful"})
+        self.assertEqual(feedback.status_code, 201)
+        health = self.client.get("/health").json()
+        self.assertEqual(health["notices"], 1)
+        self.assertEqual(health["feedback"], 1)
+        self.assertEqual(health["pending_callbacks"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
