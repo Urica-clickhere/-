@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>任务四 · 数字人接收端（Mock 联调）</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div>
+        <p class="eyebrow">任务四 · 接收层联调 · Mock 队友服务</p>
+        <h1>情感陪护数字人</h1>
+      </div>
+      <span id="status" class="status" role="status">正在加载模型…</span>
+    </header>
+
+    <section class="stage" aria-label="数字人展示区域">
+      <canvas id="live2d" aria-label="Live2D 数字人泉"></canvas>
+      <div id="loading" class="loading">正在准备数字人，请稍候…</div>
+    </section>
+
+    <section class="controls" aria-label="联调控制">
+      <!-- 队友 reply 显示区 -->
+      <div class="control-group">
+        <span class="label">队友回复（reply）</span>
+        <p id="reply-text" class="reply-text">等待队友输出…</p>
+        <p id="reply-meta" class="reply-meta">—</p>
+      </div>
+
+      <!-- 模拟队友输出：两种方式 -->
+      <div class="control-group">
+        <span class="label">① 模拟队友推送事件（WS /ws/voice）</span>
+        <div class="button-row">
+          <button type="button" data-trigger="trigger:pending">推 pending→endpoint→reply</button>
+          <button type="button" data-trigger="trigger">推 endpoint→reply</button>
+        </div>
+        <span class="label">选择场景（推流前先选）</span>
+        <div class="button-row">
+          <button type="button" data-scenario="listen">倾听</button>
+          <button type="button" data-scenario="family">想家人</button>
+          <button type="button" data-scenario="joy">开心</button>
+          <button type="button" data-scenario="wait">等待·不朗读</button>
+          <button type="button" data-scenario="privacy">隐私·不朗读</button>
+          <button type="button" data-scenario="ollama">大模型</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="label">② 模拟文字对话（POST /dialogue → /speak）</span>
+        <input id="text-input" type="text" placeholder="输入一句话，走对话接口" autocomplete="off">
+        <div class="button-row">
+          <select id="text-scenario">
+            <option value="listen">倾听</option>
+            <option value="family">想家人</option>
+            <option value="joy">开心</option>
+            <option value="wait">等待</option>
+            <option value="privacy">隐私</option>
+            <option value="ollama">大模型</option>
+          </select>
+          <button id="send-text" class="primary" type="button">发送并朗读</button>
+        </div>
+      </div>
+
+      <!-- M1 原有控件（保留） -->
+      <div class="control-group">
+        <span class="label">③ M1 原功能：示例语音（本地文件）</span>
+        <select id="voice">
+          <option value="audio/listen.wav">示例音 · 倾听</option>
+          <option value="audio/family.wav">示例音 · 想家人</option>
+          <option value="audio/joy.wav">示例音 · 开心</option>
+          <option value="audio/wait.wav">示例音 · 等待</option>
+          <option value="audio/privacy.wav">示例音 · 隐私</option>
+          <option value="audio/fallback.wav">示例音 · 闲聊</option>
+        </select>
+        <div class="button-row">
+          <button id="play" type="button" disabled>播放并驱动口型</button>
+          <button id="stop" type="button" disabled>停止</button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <span class="label">表情（M1 原功能）</span>
+        <div class="button-row">
+          <button type="button" data-expression="Normal.exp3.json">自然</button>
+          <button type="button" data-expression="Smile.exp3.json">微笑</button>
+          <button type="button" data-expression="Sad.exp3.json">难过</button>
+          <button type="button" data-expression="Surprised.exp3.json">惊讶</button>
+          <button type="button" data-expression="Blushing.exp3.json">害羞</button>
+          <button type="button" data-expression="Angry.exp3.json">生气</button>
+        </div>
+      </div>
+    </section>
+
+    <p class="hint">
+      联调说明：本页由 mock_teammate.py 托管（同源）。「① 模拟队友推送」走 WS 事件，
+      「② 模拟文字对话」走 POST /dialogue + /speak，两者都严格复刻真实队友契约。
+      模型与示例语音为 Live2D 官方泉素材。切换真实队友服务只需改 config.js 的 API_BASE / WS_URL。
+    </p>
+    <audio id="audio" preload="auto"></audio>
+  </main>
+
+  <!-- M1 依赖的渲染库 -->
+  <script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+  <!-- 接收层：先 config，再 receiver，最后 app（app 会注入回调并连接） -->
+  <script src="config.js"></script>
+  <script src="receiver.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // 触发按钮 / 场景按钮 / 文字发送：这些是 mock 联调专用，不涉及 M1 主体逻辑。
+    document.querySelectorAll("[data-trigger]").forEach((button) => {
+      button.addEventListener("click", () => window.A22Receiver.trigger(button.dataset.trigger));
+    });
+    document.querySelectorAll("[data-scenario]").forEach((button) => {
+      button.addEventListener("click", () => {
+        window.A22Receiver.trigger("scenario:" + button.dataset.scenario);
+      });
+    });
+    document.getElementById("send-text").addEventListener("click", async () => {
+      const input = document.getElementById("text-input");
+      const text = input.value.trim();
+      if (!text) return;
+      const scenario = document.getElementById("text-scenario").value;
+      try {
+        await window.A22Receiver.sendText(text, scenario);
+      } catch (error) {
+        document.getElementById("status").textContent = "对话失败：" + error.message;
+      }
+    });
+  </script>
+</body>
+</html>
