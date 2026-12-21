@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23086453'/%3E%3Cpath d='M16 26V15M16 21Q5 20 6 12Q16 12 16 21M16 17Q17 8 26 9Q25 18 16 17' stroke='%23d2edba' stroke-width='2' fill='%23d2edba'/%3E%3C/svg%3E">
+<title>小禾 · 家属端告知</title>
+<link rel="stylesheet" href="/static/style.css?v=0.1.2">
+</head>
+<body>
+<header>
+  <div class="brand"><strong>小禾</strong><small>成员五 · 家属告知与反馈</small></div>
+  <nav class="nav"><a href="/capture">采集控制台</a></nav>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <h2 style="margin:0">家属告知</h2>
+      <span class="spacer"></span>
+      <label class="muted" for="elderFilter">按老人标识筛选</label>
+      <input id="elderFilter" type="text" placeholder="elder_id（留空看全部）" maxlength="64">
+      <button id="refresh" type="button">刷新</button>
+    </div>
+    <p class="note">告知内容来自成员三的识别与生成；本页只负责触达呈现与反馈收集。反馈保存在本机；配置了回调地址时会回传给告知来源。</p>
+    <div class="stats" id="stats"></div>
+  </section>
+  <section class="card">
+    <h2>告知列表</h2>
+    <div id="noticeList"><p class="empty">正在加载…</p></div>
+  </section>
+</main>
+<script src="/static/family.js?v=0.1.2" defer></script>
+</body>
+</html>
