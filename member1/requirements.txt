@@ -1,0 +1,13 @@
+# 成员一 感知与状态理解 · Python 3.12（Windows 10/11，CPU 可跑）
+numpy
+scipy
+torch
+opencv-python
+pillow
+sounddevice
+av
+faster-whisper
+mediapipe
+transformers
+jieba
+numba

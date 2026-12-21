@@ -1,0 +1,21 @@
+{
+  "moshi": "style_v3",
+  "N": 1086,
+  "K": 10,
+  "T": 750,
+  "D": 25,
+  "s": 1.0,
+  "p_dim": 0.56,
+  "nblk": 2,
+  "blk": [
+    30,
+    150
+  ],
+  "eta_exp": 0.25,
+  "beta_sync": 0.15,
+  "sync_sigma": 8.0,
+  "seed": 2026,
+  "prediction_path": "C:\\Users\\32112\\WorkBuddy\\2026-12-02-17-15-53\\A22-情感陪护数字人\\成员一_感知与状态理解\\输出\\prediction_emotion.npy",
+  "prediction_MB": 814.5,
+  "haoshi_miao": 6.7
+}
