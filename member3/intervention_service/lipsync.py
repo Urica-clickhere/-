@@ -38,3 +38,42 @@ def estimate_duration_ms(text: str, per_char_ms: int = 280) -> int:
     """按字数估算朗读时长（工程默认值，非精确 TTS 时长）。"""
     chinese = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
     return max(1, chinese) * per_char_ms
+
+
+def wav_mouth_envelope(data: bytes, buckets: int = 20) -> list[float]:
+    """从 PCM WAV 提取归一化音量包络，供成员四 ParamMouthOpenY 驱动口型。
+
+    成员四接收端在播放 WAV 时按音量驱动 ParamMouthOpenY；本函数提供等价的
+    离线包络（0-1，最大桶归一化为 1.0），便于不支持实时音量分析的前端直接使用。
+    """
+    if buckets <= 0:
+        raise ValueError("buckets 必须为正整数")
+    try:
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            width = wav.getsampwidth()
+            channels = wav.getnchannels()
+            frames = wav.readframes(wav.getnframes())
+    except (EOFError, wave.Error, struct.error):
+        raise InvalidWav("无法解析 WAV") from None
+    if width not in (1, 2, 3, 4) or channels <= 0:
+        raise InvalidWav("不支持的 PCM 格式")
+    stride = width * channels
+    total = len(frames) // stride
+    if total == 0:
+        return []
+    sums: list[float] = []
+    slots = min(buckets, total)
+    for i in range(slots):
+        start = i * total // slots
+        end = max(start + 1, (i + 1) * total // slots)
+        squares = 0.0
+        count = 0
+        for offset in range(start * stride, min(end * stride, len(frames)), stride):
+            chunk = frames[offset:offset + width]
+            sample = int.from_bytes(chunk, "little", signed=width > 1)
+            norm = abs(sample) / float(1 << (8 * width - 1))
+            squares += norm * norm
+            count += 1
+        sums.append((squares / max(count, 1)) ** 0.5)
+    scale = max(max(sums), 1e-9)
+    return [round(value / scale, 4) for value in sums]

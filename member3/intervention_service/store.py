@@ -87,6 +87,8 @@ class StateStore:
                 return copy.deepcopy(existing), False
             record = {
                 "feedback_id": fid,
+                "event": payload.get("event", "family_feedback"),
+                "source": payload.get("source"),
                 "notice_id": payload.get("notice_id"),
                 "elder_id": payload.get("elder_id"),
                 "action": payload.get("action"),

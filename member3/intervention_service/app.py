@@ -1,6 +1,7 @@
 """成员三 FastAPI 服务：孤独感知、干预决策、家属告知、数字人驱动与评估闭环。"""
 from __future__ import annotations
 
+import base64
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -19,7 +20,7 @@ from .avatar import build_drive_script
 from .config import Settings
 from .decision import decide
 from .forward import Forwarder
-from .lipsync import InvalidWav, estimate_duration_ms, wav_duration_ms
+from .lipsync import InvalidWav, estimate_duration_ms, wav_duration_ms, wav_mouth_envelope
 from .loneliness import assess_loneliness
 from .notice import build_notice
 from .store import StateStore
@@ -29,27 +30,39 @@ NO_STORE = {"Cache-Control": "no-store"}
 BODY_LIMIT = 32 * 1024
 
 
-class AssessIn(BaseModel):
+class PerceptionIn(BaseModel):
+    """成员一状态输出契约（member1/状态输出.py），整包或分字段传入均可。"""
+
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    perception: dict[str, Any] | None = None
+    state: dict[str, Any] | None = None
+    conflict: dict[str, Any] | float | None = None
+    willingness: dict[str, Any] | None = None
+    decision: str | None = Field(default=None, max_length=64)
+
+
+class AssessIn(PerceptionIn):
     text: str = Field(default="", max_length=2000)
     voice: dict[str, Any] = Field(default_factory=dict)
     vision: dict[str, Any] = Field(default_factory=dict)
 
 
-class DriveIn(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
+class DriveIn(PerceptionIn):
     text: str = Field(min_length=1, max_length=500)
     use_tts: bool = False
     assessment: dict[str, Any] | None = None
     action: str = "none"
+    intent: str | None = Field(default=None, max_length=64)
+    risk: str | list[str] | None = None
+    source: str | None = Field(default=None, max_length=64)
 
 
 class InterveneIn(AssessIn):
     elder_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
-    risk: str | None = Field(default=None, max_length=64)
+    risk: str | list[str] | None = None
     intent: str | None = Field(default=None, max_length=64)
+    source: str | None = Field(default=None, max_length=64)
     send_notice: bool = True
     use_tts: bool = False
     reply_text: str | None = Field(default=None, max_length=500)
@@ -132,6 +145,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "proactive_speak_threshold": settings.proactive_speak_threshold,
                 "notice_threshold": settings.notice_threshold,
                 "cooldown_seconds": settings.cooldown_seconds,
+                "perception_contract": "member1/状态输出.py",
+                "avatar_contract": "task4-digital-human/receiver/config.js",
                 "thresholds": asdict(settings.thresholds),
             },
             headers=NO_STORE,
@@ -151,6 +166,48 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers=NO_STORE,
         )
 
+    async def _build_drive(
+        reply_text: str,
+        *,
+        use_tts: bool,
+        assessment: dict[str, Any] | None,
+        action: str,
+        intent: str | None = None,
+        risk: str | list[str] | None = None,
+        source: str | None = None,
+    ) -> tuple[dict[str, Any], bool, str | None]:
+        """统一生成成员四可消费的驱动脚本，并附带 WAV 音量包络。"""
+        duration_ms = 0
+        wav_base64 = None
+        tts_error = None
+        envelope = None
+        if use_tts:
+            wav, tts_error = await forwarder.speak(reply_text)
+            if wav is not None:
+                try:
+                    duration_ms = wav_duration_ms(wav)
+                    envelope = wav_mouth_envelope(wav)
+                except InvalidWav as exc:
+                    tts_error = str(exc)
+                wav_base64 = base64.b64encode(wav).decode("ascii")
+        if duration_ms <= 0:
+            duration_ms = estimate_duration_ms(reply_text)
+        script = build_drive_script(
+            reply_text,
+            duration_ms,
+            assessment,
+            action,
+            intent=intent,
+            risk=risk,
+            source=source,
+            mouth_open_envelope=envelope,
+        )
+        if wav_base64 is not None:
+            script["audio_wav_base64"] = wav_base64
+        if tts_error:
+            script["tts_error"] = tts_error
+        return script, wav_base64 is not None, tts_error
+
     @app.post("/api/loneliness/assess")
     async def api_assess(request: Request):
         item = await _read_json(request, AssessIn)
@@ -158,6 +215,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             item.text,
             voice=item.voice,
             vision=item.vision,
+            perception=item.perception,
+            state=item.state,
+            conflict=item.conflict,
+            willingness=item.willingness,
+            decision=item.decision,
             thresholds=settings.thresholds,
         )
         return JSONResponse(result, headers=NO_STORE)
@@ -165,34 +227,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/avatar/drive")
     async def api_drive(request: Request):
         item = await _read_json(request, DriveIn)
-        duration_ms = 0
-        wav_base64 = None
-        tts_error = None
-        if item.use_tts:
-            wav, tts_error = await forwarder.speak(item.text)
-            if wav is not None:
-                try:
-                    duration_ms = wav_duration_ms(wav)
-                except InvalidWav as exc:
-                    tts_error = str(exc)
-                import base64
-                wav_base64 = base64.b64encode(wav).decode("ascii")
-        if duration_ms <= 0:
-            duration_ms = estimate_duration_ms(item.text)
-        script = build_drive_script(item.text, duration_ms, item.assessment, item.action)
-        body = {"drive": script, "tts_used": wav_base64 is not None, "tts_error": tts_error}
+        assessment = item.assessment
+        if assessment is None:
+            assessment = assess_loneliness(
+                item.text,
+                perception=item.perception,
+                state=item.state,
+                conflict=item.conflict,
+                willingness=item.willingness,
+                decision=item.decision,
+            )
+        script, tts_used, tts_error = await _build_drive(
+            item.text,
+            use_tts=item.use_tts,
+            assessment=assessment,
+            action=item.action,
+            intent=item.intent,
+            risk=item.risk,
+            source=item.source,
+        )
+        wav_base64 = script.pop("audio_wav_base64", None)
+        body = {"drive": script, "tts_used": tts_used, "tts_error": tts_error}
         if wav_base64 is not None:
             body["audio_wav_base64"] = wav_base64
         return JSONResponse(body, headers=NO_STORE)
 
     @app.post("/api/intervene")
     async def api_intervene(request: Request):
-        """主闭环入口：评估 → 决策 → 告知 → 驱动脚本。"""
+        """主闭环入口：评估（含成员一契约）→ 决策 → 告知 → 成员四驱动脚本。"""
         item = await _read_json(request, InterveneIn)
         assessment = assess_loneliness(
             item.text,
             voice=item.voice,
             vision=item.vision,
+            perception=item.perception,
+            state=item.state,
+            conflict=item.conflict,
+            willingness=item.willingness,
+            decision=item.decision,
             thresholds=settings.thresholds,
         )
         last_notice_at = await store.last_notice_at(item.elder_id)
@@ -204,6 +276,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cooldown_seconds=settings.cooldown_seconds,
             risk=item.risk,
             intent=item.intent,
+            willingness_level=assessment.get("willingness_level"),
         )
 
         notice_result = None
@@ -217,27 +290,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reply_text = item.reply_text or (
             "我在呢，想聊聊的时候随时叫我。" if decision.proactive_speak else ""
         )
+        # 命中隐私/等待等门禁时也要输出驱动脚本（speakable=False，成员四只显示文字与表情）。
         drive = None
-        if reply_text:
-            duration_ms = 0
-            tts_error = None
-            wav_base64 = None
-            if item.use_tts:
-                wav, tts_error = await forwarder.speak(reply_text)
-                if wav is not None:
-                    try:
-                        duration_ms = wav_duration_ms(wav)
-                    except InvalidWav as exc:
-                        tts_error = str(exc)
-                    import base64
-                    wav_base64 = base64.b64encode(wav).decode("ascii")
-            if duration_ms <= 0:
-                duration_ms = estimate_duration_ms(reply_text)
-            drive = build_drive_script(reply_text, duration_ms, assessment, decision.action)
-            if wav_base64 is not None:
-                drive["audio_wav_base64"] = wav_base64
-            if tts_error:
-                drive["tts_error"] = tts_error
+        if reply_text or item.intent or item.risk:
+            drive, _, _ = await _build_drive(
+                reply_text,
+                use_tts=item.use_tts,
+                assessment=assessment,
+                action=decision.action,
+                intent=item.intent,
+                risk=item.risk,
+                source=item.source,
+            )
 
         return JSONResponse(
             {

@@ -111,42 +111,130 @@ def _vision_score(signals: Mapping[str, Any]) -> tuple[float, list[str]]:
     return _clamp(score), evidence
 
 
+_NEGATIVE_EXPR = ("Sad", "Fear", "Disgust", "Anger", "Contempt")
+
+
+def _perception_score(
+    state: Mapping[str, Any] | None,
+    conflict: Mapping[str, Any] | float | None,
+    willingness: Mapping[str, Any] | None,
+) -> tuple[float, float, list[str], bool]:
+    """解析成员一状态输出契约（state / conflict / willingness）。
+
+    成员一输出的 JSON 契约见 member1/状态输出.py：
+    state.valence / state.arousal ∈ [-1,1]，state.expr 为 8 类表情概率，
+    conflict.score ∈ [0,1]（JSD + 假笑物理证据），willingness.score ∈ [0,1]。
+    返回 (负面强度 0-1, 成员一矛盾分 0-1, 证据, 是否提供了成员一契约)。
+    """
+    evidence: list[str] = []
+    parts: list[float] = []
+    if state:
+        valence = state.get("valence")
+        if isinstance(valence, (int, float)):
+            neg = _clamp(-float(valence))
+            if neg > 0.05:
+                parts.append(neg)
+                evidence.append(f"成员一效价偏低:{valence:.3f}")
+        arousal = state.get("arousal")
+        if isinstance(arousal, (int, float)) and float(arousal) < -0.2:
+            low = _clamp((-float(arousal) - 0.2) / 0.8) * 0.5
+            parts.append(low)
+            evidence.append(f"成员一唤醒偏低:{arousal:.3f}")
+        expr = _as_mapping(state.get("expr"))
+        neg_expr = sum(
+            float(v) for k, v in expr.items()
+            if k in _NEGATIVE_EXPR and isinstance(v, (int, float))
+        )
+        if neg_expr > 0.05:
+            parts.append(_clamp(neg_expr))
+            evidence.append(f"成员一负性表情概率:{neg_expr:.3f}")
+
+    if isinstance(willingness, Mapping):
+        w_score = willingness.get("score")
+        if isinstance(w_score, (int, float)):
+            low_w = _clamp(1.0 - float(w_score)) * 0.5
+            parts.append(low_w)
+            evidence.append(f"成员一搭话意愿偏低:{w_score:.3f}")
+
+    conflict_score = 0.0
+    if isinstance(conflict, Mapping):
+        raw = conflict.get("score")
+        if isinstance(raw, (int, float)):
+            conflict_score = _clamp(float(raw))
+    elif isinstance(conflict, (int, float)):
+        conflict_score = _clamp(float(conflict))
+    if conflict_score > 0.05:
+        evidence.append(f"成员一三模态矛盾分:{conflict_score:.3f}")
+
+    has_contract = bool(state or willingness or conflict)
+    if parts:
+        score = _clamp(0.5 * max(parts) + 0.5 * (sum(parts) / len(parts)))
+    else:
+        score = 0.0
+    if conflict_score >= 0.5:
+        score = _clamp(max(score, 0.55 + 0.45 * conflict_score))
+    return score, conflict_score, evidence, has_contract
+
+
 def assess_loneliness(
     text: str = "",
     voice: Mapping[str, Any] | None = None,
     vision: Mapping[str, Any] | None = None,
     *,
+    perception: Mapping[str, Any] | None = None,
+    state: Mapping[str, Any] | None = None,
+    conflict: Mapping[str, Any] | float | None = None,
+    willingness: Mapping[str, Any] | None = None,
+    decision: str | None = None,
     thresholds: LonelinessThresholds | None = None,
 ) -> dict[str, Any]:
-    """评估孤独程度。
+    """评估孤独程度，兼容两类输入：
 
-    参数：
-        text: 用户本轮话语（可为空）。
-        voice: 语音特征，如 {"speech_rate_wpm": 110, "pause_ratio": 0.4, "energy": 0.2}。
-        vision: 视频特征，如 {"face_present": True, "face_mood": "sad", "posture": "head_down"}。
-        thresholds: 阈值覆盖。
+    1. 简化线索：text / voice / vision（看板与单测使用）；
+    2. 成员一实时状态契约（member1/状态输出.py 的 JSON）：可整包传 perception，
+       也可分别传 state / conflict / willingness / decision。
 
     返回：
         {
           "score": 0-1, "level": low/medium/high, "kind": 类型,
-          "text_score": ..., "behavior_score": ..., "contradiction": bool,
-          "evidence": [...], "positive_words": bool,
+          "text_score": ..., "behavior_score": ..., "perception_score": ...,
+          "contradiction": bool, "evidence": [...], "positive_words": bool,
+          "willingness_level": ..., "member1_decision": ...,
         }
     """
     th = thresholds or LonelinessThresholds()
     voice = _as_mapping(voice)
     vision = _as_mapping(vision)
+    perception = _as_mapping(perception)
+    state = state if state is not None else _as_mapping(perception.get("state")) or None
+    conflict = conflict if conflict is not None else perception.get("conflict")
+    willingness = willingness if willingness is not None else _as_mapping(perception.get("willingness")) or None
+    decision = decision if decision is not None else perception.get("decision")
 
     text_total, text_kind_scores, text_evidence, positive_words = _text_score(text)
     v_score, voice_evidence = _voice_score(voice)
     vis_score, vision_evidence = _vision_score(vision)
+    p_score, p_conflict, p_evidence, has_p = _perception_score(state, conflict, willingness)
 
-    behavior_score = _clamp(0.6 * v_score + 0.4 * vis_score)
-    # 文本与行为互补：行为信号更不易伪装，权重略高；矛盾时以行为为准抬升。
-    score = _clamp(0.45 * text_total + 0.55 * behavior_score)
-    contradiction = bool(positive_words and behavior_score - text_total >= th.contradiction_gap)
+    behavior_base = _clamp(0.6 * v_score + 0.4 * vis_score)
+    # 有成员一契约时，把模型预测的行为状态与规则线索融合（取强信号与均值的折中，避免稀释）；
+    # 模型不可用时退回规则线索。
+    if has_p:
+        behavior_score = _clamp(
+            0.6 * max(behavior_base, p_score) + 0.2 * (behavior_base + p_score)
+        )
+    else:
+        behavior_score = behavior_base
+    # 文本与行为互补：行为信号更不易伪装，权重略高；无文本时行为分直接作为总分。
+    score = _clamp(0.45 * text_total + 0.55 * behavior_score) if text_total > 0 else behavior_score
+    contradiction = bool(
+        (positive_words and behavior_base - text_total >= th.contradiction_gap)
+        or p_conflict >= 0.5
+    )
     if contradiction:
-        score = _clamp(max(score, behavior_score))
+        # 成员一矛盾分是「口是心非」的强证据，不应被文本正面表述拉低。
+        lift = max(p_score, 0.55 + 0.45 * p_conflict) if p_conflict >= 0.5 else 0.0
+        score = _clamp(max(score, behavior_score, p_conflict, lift))
 
     # 类型：取文本得分最高的类别；若无文本线索，依据行为强度归为 low_mood 或 other。
     if any(value > 0 for value in text_kind_scores.values()):
@@ -163,7 +251,7 @@ def assess_loneliness(
     else:
         level = "low"
 
-    evidence = (text_evidence + voice_evidence + vision_evidence)[: th.evidence_max]
+    evidence = (text_evidence + voice_evidence + vision_evidence + p_evidence)[: th.evidence_max]
     if contradiction:
         evidence.append("三模态矛盾：口头正面但行为线索偏负面")
 
@@ -173,6 +261,10 @@ def assess_loneliness(
         "kind": kind,
         "text_score": round(text_total, 4),
         "behavior_score": round(behavior_score, 4),
+        "perception_score": round(p_score, 4),
+        "perception_conflict": round(p_conflict, 4),
+        "willingness_level": str(willingness.get("level")) if isinstance(willingness, Mapping) and willingness.get("level") else None,
+        "member1_decision": str(decision) if decision else None,
         "contradiction": contradiction,
         "positive_words": positive_words,
         "evidence": evidence,

@@ -49,6 +49,10 @@
         <option value="head_down">低头</option>
         <option value="normal">正常</option>
       </select>
+      <details>
+        <summary style="font-size:13px;cursor:pointer;margin-top:10px;">成员一实时状态契约（可选，JSON）</summary>
+        <textarea id="perception" style="height:110px;margin-top:6px;" placeholder='{"state":{"valence":-0.6,"arousal":-0.4,"expr":{"Sad":0.7}},"conflict":{"score":0.6},"willingness":{"score":0.72,"level":"先短句试探"},"decision":"可主动搭话"}'></textarea>
+      </details>
       <button id="run">运行评估与干预</button>
     </section>
 
@@ -79,10 +83,16 @@
         vision: {face_present: true, face_mood: $('mood').value, posture: $('posture').value},
         send_notice: true
       };
+      const rawPerception = $('perception').value.trim();
+      if (rawPerception) {
+        try { body.perception = JSON.parse(rawPerception); }
+        catch (e) { $('result').textContent = '成员一契约 JSON 格式有误：' + e; return; }
+      }
       try {
         const {data} = await postJson('/api/intervene', body);
-        const a = data.assessment, d = data.decision;
-        $('tags').innerHTML = `<span class="tag">孤独 ${a.score}</span><span class="tag">等级 ${a.level}</span><span class="tag">类型 ${a.kind}</span><span class="tag">主动开口 ${d.proactive_speak}</span><span class="tag">家属告知 ${d.notify_family}</span>`;
+        const a = data.assessment, d = data.decision, v = data.drive;
+        $('tags').innerHTML = `<span class="tag">孤独 ${a.score}</span><span class="tag">等级 ${a.level}</span><span class="tag">类型 ${a.kind}</span><span class="tag">主动开口 ${d.proactive_speak}</span><span class="tag">家属告知 ${d.notify_family}</span>` +
+          (v ? `<span class="tag">Live2D ${v.live2d_expression}</span><span class="tag">可朗读 ${v.speakable}</span>` : '');
         $('result').textContent = JSON.stringify(data, null, 2);
       } catch (e) {
         $('result').textContent = '请求失败：' + e;
