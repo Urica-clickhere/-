@@ -1,0 +1,53 @@
+# 小禾数字人语音对话
+
+## 真实联调
+
+在仓库根目录打开 PowerShell。小禾的识别模型和中文语音按[主项目说明](../README.md)配置。数字人对话使用小禾生成的 WAV，电脑没有可用语音时保留回复文字。
+
+1. 在第一个窗口启动成员二的服务。默认使用 8765 端口。
+
+   ```powershell
+   python run.py --no-browser
+   ```
+
+2. 在另一个窗口启动成员五的服务。首次运行需安装依赖。
+
+   ```powershell
+   python -m pip install -r member5/requirements.txt
+   python member5/run_capture.py --no-browser
+   ```
+
+3. 使用本机 Chrome 或 Edge 打开 [数字人语音对话](http://127.0.0.1:8770/live)，点击「开始语音采集」，允许麦克风。无需开启摄像头。也可以从普通采集页顶部进入。
+4. 说「今天我有点想女儿了」，听完回复后继续说话。点击「停止朗读」能提前结束播报并继续采集。点击采集区的「停止」会结束整个会话连接。说「等一下让我想想」或提到验证码时，只显示提示，随后继续听。
+
+如果小禾已经运行在 8767 端口，跳过第 1 步，在第 2 步启动成员五时额外传入 `--voice-ws-url ws://127.0.0.1:8767/ws/voice`。模拟服务不要占用小禾的端口。
+
+## 收音和播放
+
+- 成员五独占麦克风。浏览器只连接一次 `/ws/capture?playback=client&slow=1&session_id=…`。中继把音频交给成员二，将返回的 `reply` 直接传给成员四的 `presentReply`。
+- 收到 `endpoint` 后暂停转发，浏览器同时禁用麦克风音轨。等待或隐私场景，以及风险列表非空或格式异常的回复，均不请求朗读。
+- 浏览器使用同源 `POST /speak`。成员五根据语音服务地址转发原文，成员二仍校验该文本是否为最近生成且允许朗读的回复。
+- 播放结束、点击停止朗读、无需朗读或出现错误时，页面发送一次 `resume`。收到 `capture_resumed` 后才重新启用音轨。超过 90 秒仍未完成时会先中止取音或播放。切换会话或断开连接会取消旧轮次。
+- `/capture` 保留原有的自动恢复和手动恢复行为。只改模拟页面的 WS 地址无法接收另一条连接上的语音回复。
+
+## 形象和素材
+
+没有 Live2D 素材时使用小禾的笑脸，口型随朗读音量变化。真实对话页从本机加载脚本。可把已有授权的模型及其相对路径依赖放入 `task4-digital-human/runtime/`，并按下列路径放置本机渲染库。该目录会作为静态资源提供，勿放入无关文件。
+
+```text
+runtime/
+  izumi_illust.model3.json
+  vendor/live2dcubismcore.min.js
+  vendor/pixi.min.js       (6.5.10)
+  vendor/cubism4.min.js    (pixi-live2d-display 0.4.0)
+```
+
+仓库不包含这些模型、库和示例 WAV。接入其他模型时需要一并核对表情文件名和口型参数。
+
+## 独立模拟页
+
+在仓库根目录运行 `python task4-digital-human/mock_teammate.py 8766`，访问 [模拟场景页](http://127.0.0.1:8766/)。这里的场景按钮发送模拟指令，只用来调试接收端。该页面通过原有 CDN 加载渲染库。放入 `audio/` 下的 listen、family、joy、wait、privacy 和 fallback 同名 WAV 后可测试示例音频。缺少示例音时仍可测试文字和不朗读规则。
+
+## 复测
+
+在 `member5` 目录中运行 `python -m unittest discover -s tests`。已安装 Playwright 和 Chrome 时再运行 `python -m tests.check_live`。后者使用模拟麦克风和本机语音桩，检查超过两秒的播放、手动停止、等待、隐私、风险、取音错误、解码错误及切换会话。

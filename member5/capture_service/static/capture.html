@@ -6,12 +6,12 @@
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23086453'/%3E%3Cpath d='M16 26V15M16 21Q5 20 6 12Q16 12 16 21M16 17Q17 8 26 9Q25 18 16 17' stroke='%23d2edba' stroke-width='2' fill='%23d2edba'/%3E%3C/svg%3E">
 <title>小禾 · 成员五采集控制台</title>
-<link rel="stylesheet" href="/static/style.css?v=0.1.2">
+<link rel="stylesheet" href="/static/style.css?v=0.2.0">
 </head>
 <body>
 <header>
   <div class="brand"><strong>小禾</strong><small>成员五 · 多模态采集与服务触达</small></div>
-  <nav class="nav"><a href="/family">家属端告知</a></nav>
+  <nav class="nav"><a id="modeLink" href="/live">数字人语音对话</a><a href="/family">家属端告知</a></nav>
 </header>
 <main>
   <section class="card">
@@ -70,6 +70,35 @@
       <ul class="event-log" id="eventLog"></ul>
     </section>
 
+    <section class="card" id="avatarCard" hidden>
+      <div class="row">
+        <h2>小禾陪您聊</h2>
+        <span class="spacer"></span>
+        <button id="stop" type="button" disabled>停止朗读</button>
+      </div>
+      <div class="avatar-stage">
+        <canvas id="live2d" aria-label="数字人"></canvas>
+        <div id="loading">
+          <svg class="sun" viewBox="0 0 180 180" role="img" aria-label="小禾笑脸">
+            <circle cx="90" cy="90" r="89" fill="#fac055" opacity=".21"/>
+            <circle cx="90" cy="90" r="73" fill="#ffca60"/>
+            <g stroke="#845323" stroke-width="4.6" fill="none" stroke-linecap="round">
+              <path d="M59 83q7-11 14 0m33 0q7-11 14 0"/>
+              <path id="sunMouth" d="M81 98q9 11 18 0"/>
+            </g>
+            <g fill="#ee885c" opacity=".67">
+              <ellipse cx="52" cy="98" rx="12" ry="7"/>
+              <ellipse cx="128" cy="98" rx="12" ry="7"/>
+            </g>
+          </svg>
+          <span id="avatarNote">正在准备语音对话…</span>
+        </div>
+      </div>
+      <p id="status" class="status" role="status">准备就绪后，请点击开始语音采集</p>
+      <p id="reply-text" aria-live="polite"></p>
+      <audio id="audio" preload="auto"></audio>
+    </section>
+
     <section class="card" id="cameraCard">
       <h2>视频采集</h2>
       <p class="status" id="cameraStatus">未开始</p>
@@ -91,6 +120,6 @@
     </section>
   </div>
 </main>
-<script src="/static/capture.js?v=0.1.2" defer></script>
+<script src="/static/capture.js?v=0.2.0" defer></script>
 </body>
 </html>

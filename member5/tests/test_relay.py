@@ -178,6 +178,27 @@ class RelayTests(unittest.TestCase):
                 ws.send_bytes(FRAME_B)
                 self.assertTrue(self.wait_for(lambda: len(state["frames"]) == 2))
 
+    def test_client_playback_waits_for_ack_past_legacy_delay(self):
+        with voice_stub(scripted=True) as (voice_url, state):
+            client = self.make_client(voice_ws_url=voice_url, resume_delay_ms=50)
+            with client.websocket_connect("/ws/capture?playback=client&slow=1") as ws:
+                ws.send_bytes(FRAME_A)
+                events = [ws.receive_json()["event"] for _ in range(3)]
+                self.assertEqual(events, ["pending", "endpoint", "reply"])
+                time.sleep(0.2)
+                ws.send_bytes(FRAME_B)
+                ws.send_text("finish")
+                ws.send_text("resume")
+                self.assertEqual(ws.receive_json(), {"event": "capture_resumed", "reason": "client"})
+                ws.send_text("resume")  # 重复确认不得影响下一轮
+                ws.send_bytes(FRAME_C)
+                ws.send_text("finish")
+                self.assertEqual(ws.receive_json()["event"], "no_speech")
+                self.assertEqual(state["frames"], [FRAME_A, FRAME_C])
+                self.assertEqual(state["texts"], ["finish"])
+                ws.send_text("resume")
+                self.assertEqual(ws.receive_json()["reason"], "client")
+
     def test_upstream_unavailable(self):
         client = self.make_client(voice_ws_url="ws://127.0.0.1:1/ws/voice")
         with client.websocket_connect("/ws/capture?session_id=relay-down&slow=1") as ws:

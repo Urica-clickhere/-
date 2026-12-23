@@ -8,6 +8,8 @@
 
 ## 本模块做什么
 
+启动小禾和本服务后，从采集页顶部进入[数字人语音对话](http://127.0.0.1:8770/live)。该模式复用麦克风连接，等播完、停止或免朗读后再恢复收音。详见[成员四联调说明](../task4-digital-human/README.md)。
+
 | 能力 | 说明 |
 | --- | --- |
 | 麦克风语音采集链路 | 浏览器采集麦克风音频 → 成员五 Python 服务按成员二现有契约（20 ms、16 kHz、PCM16、640 字节/帧，含静音帧）转发到 `/ws/voice`；Python 侧校验帧长并统计音频质量；承接 `pending` / `resumed` / `endpoint` / `reply` / `no_speech` / `error`，`endpoint` 后暂停转发，回复后由 `resume` 或延迟自动恢复；页面提供实时电平条、本地采集帧计数与**本轮录音回听**（仅浏览器内存，不落盘），便于确认录入了什么 |
@@ -93,7 +95,7 @@ docs/demo/           页面与端到端测试截图
 | `A22_PERCEPTION_URL` | 空 | 成员一帧转发完整 URL；空=只做质量检查 |
 | `A22_FEEDBACK_CALLBACK_URL` | 空 | 反馈回调完整 URL；空=只本地保存 |
 | `A22_CAPTURE_DATA_DIR` | `member5/` 目录下 `data/member5`（以运行目录为准） | 告知/反馈 JSON 保存目录 |
-| `A22_CAPTURE_RESUME_DELAY_MS` | `2000` | 回复后自动恢复采集延迟（毫秒） |
+| `A22_CAPTURE_RESUME_DELAY_MS` | `2000` | 普通采集页回复后的恢复延迟（毫秒）。数字人页等待播放确认，不使用此延迟。 |
 | `A22_CAPTURE_FRAME_INTERVAL_MS` | `500` | 浏览器视频抓帧间隔（毫秒） |
 | `A22_CAPTURE_FRAME_MAX_BYTES` | `1048576` | 单帧图片字节上限 |
 | `A22_PERCEPTION_TIMEOUT` | `5.0` | 转发成员一超时（秒） |

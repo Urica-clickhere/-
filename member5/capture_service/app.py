@@ -9,10 +9,11 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -25,6 +26,7 @@ from .relay import SESSION_RE, run_capture_relay
 from .store import Conflict, StateStore
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+AVATAR_DIR = Path(__file__).resolve().parents[2] / "task4-digital-human"
 NO_STORE = {"Cache-Control": "no-store"}
 NOTICE_BODY_LIMIT = 16 * 1024
 FEEDBACK_BODY_LIMIT = 4 * 1024
@@ -57,6 +59,11 @@ class FeedbackIn(BaseModel):
         if value is not None and not value.strip():
             return None
         return value
+
+
+class SpeakIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=400)
 
 
 class FrameIn(BaseModel):
@@ -204,9 +211,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="A22 成员五：多模态采集与服务触达", lifespan=lifespan, version=__version__)
 
     @app.get("/", include_in_schema=False)
+    @app.get("/live", include_in_schema=False)
     @app.get("/capture", include_in_schema=False)
     async def capture_page():
         return FileResponse(STATIC_DIR / "capture.html", headers=NO_STORE)
+
+    @app.post("/speak")
+    async def speak(request: Request):
+        # 只向配置好的语音服务请求朗读，回复原文白名单仍由成员二校验。
+        item = _parse_model(SpeakIn, await _read_limited(request, 4096))
+        voice = urlsplit(settings.voice_ws_url)
+        scheme = {"ws": "http", "wss": "https"}.get(voice.scheme)
+        if not scheme or not voice.netloc:
+            raise HTTPException(503, "voice not configured")
+        path = voice.path.removesuffix("/ws/voice").rstrip("/") + "/speak"
+        url = urlunsplit((scheme, voice.netloc, path, "", ""))
+        try:
+            result = await client.post(url, json={"text": item.text}, timeout=18.0)
+        except httpx.HTTPError:
+            raise HTTPException(502, "speech unavailable") from None
+        if result.status_code in (422, 503):
+            raise HTTPException(result.status_code, "speech unavailable")
+        mime = result.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if result.status_code != 200 or mime != "audio/wav" or not result.content:
+            raise HTTPException(502, "invalid speech response")
+        return Response(result.content, media_type="audio/wav", headers=NO_STORE)
 
     @app.get("/family", include_in_schema=False)
     async def family_page():
@@ -418,7 +447,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await ws.send_json({"event": "error", "code": "voice_not_configured"})
                 await ws.close(1011, "voice not configured")
             return
-        await run_capture_relay(ws, session_id=session_id, slow=slow, settings=settings)
+        await run_capture_relay(
+            ws, session_id=session_id, slow=slow, settings=settings,
+            client_playback=ws.query_params.get("playback") == "client",
+        )
 
+    # 独立部署成员五时不要求存在成员四的代码或模型。
+    if (AVATAR_DIR / "receiver").is_dir():
+        app.mount("/avatar", StaticFiles(directory=AVATAR_DIR / "receiver"), name="avatar")
+    runtime = AVATAR_DIR / "runtime"
+    if (runtime / "izumi_illust.model3.json").is_file():
+        app.mount("/runtime", StaticFiles(directory=runtime), name="avatar-runtime")
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     return app

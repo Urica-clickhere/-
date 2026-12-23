@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from capture_service import APP_ID, __version__
 from capture_service.app import create_app
-from tests.helpers import make_settings, notice_payload
+from tests.helpers import make_settings, notice_payload, stub_http
 
 
 class PageAndStatusTests(unittest.TestCase):
@@ -42,6 +42,21 @@ class PageAndStatusTests(unittest.TestCase):
         self.assertEqual(family_script.status_code, 200)
         self.assertIn("/family-notices", family_script.text)
         self.assertEqual(self.client.get("/static/style.css").status_code, 200)
+
+    def test_live_page_and_speech_proxy(self):
+        self.assertIn('href="/live"', self.client.get("/capture").text)
+        self.assertIn('id="avatarCard"', self.client.get("/live").text)
+        self.assertEqual(self.client.post("/speak", json={"text": " "}).status_code, 422)
+        self.assertEqual(self.client.post("/speak", content=b"x" * 4097).status_code, 413)
+        with stub_http([422, 503, 200]) as (url, calls, _):
+            voice = url.replace("http://", "ws://").removesuffix("/sink") + "/ws/voice?slow=1"
+            settings = make_settings(self.data_dir, voice_ws_url=voice)
+            with TestClient(create_app(settings)) as client:
+                for expected in (422, 503, 502):  # 最后一次返回 JSON，不能伪装成 WAV
+                    result = client.post("/speak", json={"text": "测试回复"})
+                    self.assertEqual(result.status_code, expected)
+            self.assertEqual([c["path"] for c in calls], ["/speak"] * 3)
+            self.assertEqual(calls[0]["payload"], {"text": "测试回复"})
 
     def test_config_and_health(self):
         config = self.client.get("/api/config").json()
