@@ -169,7 +169,7 @@
 </footer>
 <dialog id="info" aria-labelledby="infoTitle">
   <h2 id="infoTitle">本机服务</h2>
-  <p id="asr">正在检查语音识别…</p><p id="llm"></p><p id="tts"></p>
+  <p id="asr">正在检查语音识别…</p><p id="turn"></p><p id="llm"></p><p id="tts"></p>
   <p>语音开启后可以连续说话。回复和朗读期间暂停收音。慢速等待会给您多留一点时间想一想。</p>
   <div class="row"><button id="check">重新检查</button><button class="solid" id="return">返回</button></div>
 </dialog>
@@ -234,6 +234,9 @@ async function health() {
     ready = !!data.asr_ready && !!navigator.mediaDevices?.getUserMedia && !!window.AudioContext;
     serverVoice = data.tts_ready === true;
     $('asr').textContent = data.asr_ready ? '语音识别　' + (data.backend || '已就绪') : '语音识别尚未就绪。';
+    const tm = data.turn_model;
+    $('turn').textContent = tm?.mode === 'gru' ? '停顿判断　GRU 已启用，累计判断 ' + tm.calls + ' 次'
+      : tm?.mode === 'fallback' ? 'GRU 不可用，已自动使用基础判断' : '停顿判断　基础模式';
     $('llm').textContent = data.dialogue_ready ? '对话模型　' + (data.model || '已就绪') : '当前使用基础回复。';
     $('healthText').textContent = ready ? (data.dialogue_ready ? '服务正常' : '基础对话') : '文字模式';
     document.querySelector('.dot').classList.toggle('ok', ready && !!data.dialogue_ready);

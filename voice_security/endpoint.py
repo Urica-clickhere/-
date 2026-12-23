@@ -50,6 +50,11 @@ class Endpoint:
         if self.pending:
             self._hold = min(self._base_wait + 600 // FRAME_MS, 2400 // FRAME_MS)
 
+    def protect_gap(self):
+        """One conservative GRU vote. Never shorten a wait or stack with ASR."""
+        if self.audio and self.pause:
+            self._hold = max(self._hold, min(self._base_wait + 300 // FRAME_MS, 2400 // FRAME_MS))
+
     def take(self):
         self._hold = 0
         audio = bytes(self.audio)

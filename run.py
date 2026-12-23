@@ -38,11 +38,13 @@ def main():
     import uvicorn
     from voice_security.api import create_app, model_present
     from voice_security.asr import LocalASR, Unavailable, ffmpeg_path
+    from voice_security.turn_gru import TurnPolicy
 
     cli = argparse.ArgumentParser(description="小禾｜A22 本机语音交互与安全")
     cli.add_argument("--port", type=int, default=8765)
     cli.add_argument("--no-browser", action="store_true")
     cli.add_argument("--rules", action="store_true", help="跳过大模型，仅用规则")
+    cli.add_argument("--no-gru", action="store_true", help="停用 GRU，仅使用原有端点判断")
     cli.add_argument("--model", default=os.getenv("A22_MODEL", "gemma3:4b"))
     args = cli.parse_args()
     if not 1 <= args.port <= 65535:
@@ -50,12 +52,15 @@ def main():
     host = "127.0.0.1"
     url = f"http://{host}:{args.port}/"
     with socket.socket() as sock:
+        sock.settimeout(1)
         if sock.connect_ex((host, args.port)) == 0:
             client = http.client.HTTPConnection(host,args.port,timeout=3)
             try:
                 client.request('GET','/health')
                 status = json.loads(client.getresponse().read(65536))
                 if status.get("app")=="a22-voice-v2":
+                    if status.get("turn_model", {}).get("mode") != ("rules" if args.no_gru else "gru"):
+                        cli.error("现有服务的端点模式不匹配，请先关闭旧窗口或另选端口。")
                     print("小禾已经在运行。",url)
                     if not args.no_browser:
                         webbrowser.open(url)
@@ -65,6 +70,8 @@ def main():
             finally:
                 client.close()
             cli.error(f"本机端口 {args.port} 已被占用，可改用 --port 8766。")
+    turns = TurnPolicy(enabled=not args.no_gru)
+    print("端点检测模式", turns.mode, flush=True)
     print("正在检查本地语音识别模型…",flush=True)
     asr = LocalASR()
     try:
@@ -83,7 +90,7 @@ def main():
     else:
         model = ""
         print("使用基础回复。需要多轮对话时请先启动 Ollama 并确认已装本地模型。",flush=True)
-    server = uvicorn.Server(uvicorn.Config(create_app(asr, model=model), host=host,
+    server = uvicorn.Server(uvicorn.Config(create_app(asr, model=model, turn_policy=turns), host=host,
         port=args.port, log_level="warning", access_log=False, ws_max_size=65536))
     def on_start():
         for _ in range(300):

@@ -20,6 +20,7 @@ from .asr import InvalidAudio, LocalASR, Unavailable, decode_mp3, ffmpeg_path
 from .conversation import Conversation
 from .dialogue import PrivateTurns, waiting
 from .endpoint import Endpoint
+from .turn_gru import TurnWindow, TurnPolicy
 
 NO_STORE = {"Cache-Control": "no-store"}
 SESSION = re.compile(r"[a-zA-Z0-9_-]{1,64}")
@@ -112,7 +113,8 @@ async def read_text(request, limit=4096):
     return text.strip(), key
 
 
-def create_app(recognizer=None, model=None):
+def create_app(recognizer=None, model=None, *, turn_policy=None):
+    turns = TurnPolicy() if turn_policy is None else turn_policy
     asr = recognizer if recognizer is not None else LocalASR()
     sessions = Sessions(os.getenv("A22_MODEL", "") if model is None else model)
     # The TTS fallback can vocalize only replies recently produced here.
@@ -157,7 +159,7 @@ def create_app(recognizer=None, model=None):
                 sessions.remove(key)
             spoken.clear()
 
-    app = FastAPI(title="A22 语音交互与安全", lifespan=lifespan, version="0.2.0")
+    app = FastAPI(title="A22 语音交互与安全", lifespan=lifespan, version="0.4.0")
 
     @app.get("/", include_in_schema=False)
     async def home():
@@ -177,7 +179,8 @@ def create_app(recognizer=None, model=None):
             run_in_threadpool(tts.available))
         return JSONResponse({"app": "a22-voice-v2", "asr_ready": ready, "backend": getattr(asr, "backend", "custom"),
                              "mp3_ready": bool(ready and ffmpeg_path()), "model": sessions.model,
-                             "dialogue_ready": chat_ready, "tts_ready": voice_ready}, headers=NO_STORE)
+                             "dialogue_ready": chat_ready, "tts_ready": voice_ready,
+                             "turn_model": turns.stats()}, headers=NO_STORE)
 
     @app.post("/dialogue")
     async def dialogue(request: Request):
@@ -226,6 +229,7 @@ def create_app(recognizer=None, model=None):
             await ws.close(1008, "invalid session_id")
             return
         detector = Endpoint(slow=ws.query_params.get("slow") == "1")
+        history = TurnWindow()
         events = ws.query_params.get("events") == "1"
         partial = None
         active_chat = None
@@ -253,6 +257,11 @@ def create_app(recognizer=None, model=None):
                     except ValueError as exc:
                         await ws.close(1008, str(exc))
                         return
+                    if turns.model is not None:
+                        sample = history.push(message["bytes"], detector.pause)
+                        if sample is not None and await run_in_threadpool(turns.predict, sample):
+                            detector.protect_gap()
+                        sample = None
                     if detector.audio and active_chat is None:
                         active_chat = sessions.get(key)
                     if events and detector.pending and not before:
@@ -265,6 +274,7 @@ def create_app(recognizer=None, model=None):
                             partial = None
                         await ws.send_json({"event": "resumed"})
                 elif message.get("text") == "finish":
+                    history.clear()
                     pcm = detector.take()
                     if not pcm:
                         await ws.send_json({"event": "no_speech"})
@@ -272,6 +282,7 @@ def create_app(recognizer=None, model=None):
                     await ws.close(1003, "send PCM frames or finish")
                     return
                 if pcm:
+                    history.clear()
                     chat, active_chat = active_chat, None
                     if partial is not None:
                         partial.cancel()
