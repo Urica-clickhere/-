@@ -26,14 +26,14 @@ def build_voice_url(base: str, session_id: str, slow: bool) -> str:
 
 
 async def run_capture_relay(
-    ws: WebSocket, *, session_id: str, slow: bool, settings: Settings
+    ws: WebSocket, *, session_id: str, slow: bool, settings: Settings, client_playback: bool = False
 ) -> None:
     """ws 已完成 accept。连接配置的成员二 WS 并双向转发。
 
     状态机（与仓库 README 的成员二契约一致）：
     - 未收到 endpoint 前逐帧转发；
     - 收到 endpoint 后停止向成员二转发，直到 reply / no_speech 后恢复；
-    - 收到 reply / no_speech 后等待浏览器发送 resume，或按配置延迟自动恢复；
+    - 数字人模式等浏览器播完发送 resume，普通采集页仍可延迟自动恢复；
     - error 不自动恢复。
     """
     voice_url = build_voice_url(settings.voice_ws_url, session_id, slow)
@@ -53,6 +53,7 @@ async def run_capture_relay(
     monitor = AudioQualityMonitor(settings.thresholds, report_every=settings.audio_report_frames)
     forwarding = asyncio.Event()
     forwarding.set()
+    reply_ready = asyncio.Event()
     send_lock = asyncio.Lock()
     timer: dict[str, asyncio.Task | None] = {"task": None}
 
@@ -108,6 +109,10 @@ async def run_capture_relay(
                         except Exception:
                             return
                 elif text == "resume":
+                    # 播放模式在 endpoint 到 reply 之间、重复确认时都不能提前开麦。
+                    if client_playback and not reply_ready.is_set():
+                        continue
+                    reply_ready.clear()
                     forwarding.set()
                     cancel_timer()
                     await to_browser({"event": "capture_resumed", "reason": "client"})
@@ -132,15 +137,15 @@ async def run_capture_relay(
                 if not isinstance(data, dict):
                     data = {"event": "error", "code": "voice_bad_message"}
                 event = data.get("event")
-                if event == "endpoint":
+                if event in ("endpoint", "reply", "no_speech", "error"):
                     forwarding.clear()
+                    reply_ready.clear()
                     cancel_timer()
-                await to_browser(data)
                 if event in ("reply", "no_speech"):
-                    schedule_resume()
-                elif event == "error":
-                    forwarding.clear()
-                    cancel_timer()
+                    reply_ready.set()
+                    if not client_playback:
+                        schedule_resume()
+                await to_browser(data)
         except Exception:
             return
 

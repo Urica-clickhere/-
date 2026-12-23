@@ -1,6 +1,8 @@
 "use strict";
 
 const MODEL_URL = "../runtime/izumi_illust.model3.json";
+const liveMode = location.pathname === "/live";
+const sunMouth = document.getElementById("sunMouth");
 
 // 模型定位微调（改完刷新页面即可生效）：
 //   MODEL_SCALE  人物大小，越大越大；想让腰部平切藏到底边外可调到 1.05~1.12
@@ -32,6 +34,10 @@ function setStatus(text, type = "") {
 
 function showError(message) {
   loading.hidden = false;
+  if (liveMode) {
+    document.getElementById("avatarNote").textContent = "小禾 · 语音模式";
+    return;
+  }
   loading.textContent = message;
   setStatus("加载失败", "error");
 }
@@ -153,8 +159,10 @@ async function loadModel() {
     window.addEventListener("resize", fit);
 
     loading.hidden = true;
-    setStatus("模型已就绪", "ready");
-    playButton.disabled = false;
+    if (!liveMode) {
+      setStatus("模型已就绪", "ready");
+      playButton.disabled = false;
+    }
   } catch (error) {
     console.error(error);
     const detail = error && error.message ? error.message : String(error);
@@ -163,14 +171,14 @@ async function loadModel() {
 }
 
 function closeMouth() {
-  if (!model) return;
   previousMouth = 0;
-  const parameter = model.internalModel.coreModel.getParameterValueById("PARAM_MOUTH_OPEN_Y");
-  model.internalModel.coreModel.setParameterValueById("PARAM_MOUTH_OPEN_Y", Math.max(0, parameter));
+  if (sunMouth) sunMouth.setAttribute("d", "M81 98q9 11 18 0");
+  if (!model) return;
+  model.internalModel.coreModel.setParameterValueById("PARAM_MOUTH_OPEN_Y", 0);
 }
 
 function updateMouth() {
-  if (!model || !analyser) return;
+  if (!analyser) return;
   const samples = new Uint8Array(analyser.fftSize);
   analyser.getByteTimeDomainData(samples);
 
@@ -184,7 +192,11 @@ function updateMouth() {
   const target = Math.min(1, rms * 5.5);
   const smoothed = previousMouth * 0.45 + target * 0.55;
   previousMouth = smoothed;
-  model.internalModel.coreModel.setParameterValueById("PARAM_MOUTH_OPEN_Y", smoothed);
+  if (model) {
+    model.internalModel.coreModel.setParameterValueById("PARAM_MOUTH_OPEN_Y", smoothed);
+  } else if (sunMouth) {
+    sunMouth.setAttribute("d", "M81 98q9 " + (11 + 22 * smoothed) + " 18 0");
+  }
   animationFrame = requestAnimationFrame(updateMouth);
 }
 
@@ -203,57 +215,56 @@ async function prepareAudio() {
   if (audioContext.state === "suspended") await audioContext.resume();
 }
 
-async function playVoice(src) {
-  if (!model) return;
-  stopButton.disabled = false;
-  playButton.disabled = true;
+let stopPlayback = null;
 
-  try {
-    await prepareAudio();
-    // 传入 WAV URL 则播放队友音频；否则回退到下拉框选中的示例音频（M1 原行为）。
-    audio.src = src || voiceSelect.value;
-    audio.currentTime = 0;
-    await audio.play();
-    setStatus("正在说话…", "ready");
-    cancelAnimationFrame(animationFrame);
-    updateMouth();
-  } catch (error) {
-    console.error(error);
-    setStatus("语音播放失败", "error");
-    playButton.disabled = false;
-    stopButton.disabled = true;
-  }
+// play() 只表示开始播放。直到 ended、取消或失败，调用方都应保持暂停收音。
+function playVoice(src, signal) {
+  stopPlayback?.();
+  if (signal?.aborted) return;
+  return new Promise((resolve) => {
+    const stop = () => finish("朗读已停止");
+    const ended = () => finish("朗读结束", "ready");
+    const failed = () => finish("朗读失败，已保留文字", "error");
+    function finish(message, type) {
+      if (stopPlayback !== stop) return;
+      stopPlayback = null;
+      signal?.removeEventListener("abort", stop);
+      audio.removeEventListener("ended", ended);
+      audio.removeEventListener("error", failed);
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      cancelAnimationFrame(animationFrame);
+      stopButton.disabled = true;
+      if (playButton) playButton.disabled = !model;
+      setStatus(message, type);
+      resolve();
+      closeMouth();
+    }
+    stopPlayback = stop;
+    stopButton.disabled = false;
+    if (playButton) playButton.disabled = true;
+    signal?.addEventListener("abort", stop, { once: true });
+    audio.addEventListener("ended", ended);
+    audio.addEventListener("error", failed);
+    async function start() {
+      if (model || (sunMouth && window.AudioContext)) await prepareAudio();
+      if (stopPlayback !== stop) return;
+      audio.src = src;
+      await audio.play();
+      if (stopPlayback !== stop) return;
+      setStatus("正在说话…", "ready");
+      updateMouth();
+    }
+    start().catch(failed);
+  });
 }
 
-function stopVoice() {
-  audio.pause();
-  audio.currentTime = 0;
-  cancelAnimationFrame(animationFrame);
-  closeMouth();
-  playButton.disabled = !model;
-  stopButton.disabled = true;
-  if (model) setStatus("模型已就绪", "ready");
+if (!liveMode) {
+  playButton.addEventListener("click", () => playVoice(voiceSelect.value));
+  stopButton.addEventListener("click", () => stopPlayback?.());
+  voiceSelect.addEventListener("change", () => stopPlayback?.());
 }
-
-audio.addEventListener("ended", () => {
-  cancelAnimationFrame(animationFrame);
-  closeMouth();
-  playButton.disabled = false;
-  stopButton.disabled = true;
-  if (model) setStatus("模型已就绪", "ready");
-});
-
-audio.addEventListener("error", () => {
-  if (!audio.src) return;
-  stopVoice();
-  setStatus("找不到示例语音", "error");
-});
-
-// 注意：不能直接把 playVoice 绑成事件监听器——click 事件对象会被当成 src 传入，
-// 导致 audio.src 变成非法的事件对象。用无参包装，让它回退到下拉框选中的示例语音。
-playButton.addEventListener("click", () => playVoice());
-stopButton.addEventListener("click", stopVoice);
-voiceSelect.addEventListener("change", stopVoice);
 
 document.querySelectorAll("[data-expression]").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -278,8 +289,7 @@ document.querySelectorAll("[data-expression]").forEach((button) => {
 });
 
 window.addEventListener("pagehide", () => {
-  cancelAnimationFrame(animationFrame);
-  audio.pause();
+  stopPlayback?.();
 });
 
 /* ---------- 与接收接口层对接（新增，M1 主体逻辑不变） ---------- */
@@ -291,7 +301,7 @@ const metaEl = document.getElementById("reply-meta");
 window.A22Receiver.onStatus = (text, type) => setStatus(text, type);
 
 // 收到队友 reply 后的统一处理：显示文本 + 切表情 + 播放 WAV 驱动口型
-window.A22Receiver.onReply = async (payload) => {
+window.A22Receiver.onReply = async (payload, signal) => {
   if (replyTextEl) replyTextEl.textContent = payload.text || "";
   if (metaEl) {
     const bits = [
@@ -309,17 +319,40 @@ window.A22Receiver.onReply = async (payload) => {
     if (btn) btn.click();
     else if (model) {
       currentExpression = payload.expression;
-      try { await model.expression(payload.expression); } catch (e) { console.warn(e); }
+      // 表情资源缺失不应阻塞朗读。
+      Promise.resolve().then(() => model.expression(payload.expression)).catch(() => {});
     }
   }
 
   // 播放队友音频并驱动口型；隐私/等待不朗读
   if (payload.speakable && payload.audioUrl) {
-    await playVoice(payload.audioUrl);
+    await playVoice(payload.audioUrl, signal);
   }
 };
 
-loadModel();
+async function initLiveModel() {
+  // 真实语音页不加载第三方远程脚本。模型和渲染库可由部署者本地提供。
+  try {
+    const result = await fetch(MODEL_URL, { method: "HEAD" });
+    if (!result.ok) return showError();
+    for (const name of ["live2dcubismcore.min.js", "pixi.min.js", "cubism4.min.js"]) {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/runtime/vendor/" + name;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+      });
+    }
+    await loadModel();
+  } catch {
+    showError();
+  }
+}
 
-// 连接 mock 队友服务（接收层）
-if (window.A22Receiver) window.A22Receiver.connect();
+if (liveMode) {
+  void initLiveModel();
+} else {
+  loadModel();
+  window.A22Receiver.connect();
+}

@@ -19,8 +19,7 @@ A22 任务四 · 模拟队友服务（Mock Teammate）
   python mock_teammate.py
   浏览器打开 http://127.0.0.1:8765/
 
-切换回真实队友服务时：把接收端 config.js 的 API_BASE 指向队友地址即可，
-接收端代码不用改（契约一致）。
+真实联调请使用成员五的 /live 页面。模拟服务不参与真实语音链路。
 """
 import hashlib
 import json
@@ -36,7 +35,9 @@ ROOT = Path(__file__).resolve().parent
 AUDIO_DIR = ROOT / "audio"
 RECEIVER_DIR = ROOT / "receiver"
 # Live2D 模型目录：按你的实际结构，runtime 在 a22-mock-lab 的上一级（izumi/runtime）。
-RUNTIME_DIR = ROOT.parent / "runtime"
+RUNTIME_DIR = ROOT / "runtime"
+if not RUNTIME_DIR.is_dir() and (ROOT.parent / "runtime" / "izumi_illust.model3.json").is_file():
+    RUNTIME_DIR = ROOT.parent / "runtime"
 NO_STORE = {"Cache-Control": "no-store"}
 
 # 场景定义：reply 文本来自队友 dialogue.py 的真实回复；音频为对应预生成 WAV。
@@ -226,7 +227,8 @@ else:
     print(f"[模型] 警告：未找到 {RUNTIME_DIR}，页面会显示“模型加载失败”。")
 
 # 把示例音频目录挂到 /audio，供 M1 原功能的示例语音下拉框播放。
-app.mount("/audio", StaticFiles(directory=str(AUDIO_DIR)), name="audio")
+if AUDIO_DIR.is_dir():
+    app.mount("/audio", StaticFiles(directory=str(AUDIO_DIR)), name="audio")
 
 # 把 receiver 目录挂到根路径：index.html 里的 config.js、receiver.js、app.js 等
 # 相对路径都能按真实部署方式解析。注意：API 路由和 /runtime 在其之前定义，优先匹配。

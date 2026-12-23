@@ -8,7 +8,7 @@
  *   3. 调 POST /dialogue 拿 reply（文字链路），调 POST /speak 拿 WAV
  *   4. 把 {reply 文本, WAV URL, 表情} 交给 app.js 播放并驱动口型
  *
- * 这一层是唯一需要随队友接口变化而改动的地方。app.js（M1 主体）不用动。
+ * 实际语音由采集页通过 presentReply 交付，同一轮播完后 Promise 才结束。
  */
 
 const cfg = window.A22_RECEIVER_CONFIG;
@@ -93,12 +93,18 @@ const Receiver = {
 
   // 朗读门禁：与队友前端 static/index.html:329-338 一致
   canSpeak(data) {
-    const guarded = data.intent === "privacy" || (Array.isArray(data.risk) && data.risk.length > 0);
+    const guarded = data.intent === "privacy" || !Array.isArray(data.risk) || data.risk.length > 0;
     const wait = data.intent === "wait";
     return !guarded && !wait;
   },
 
-  async _onReplyData(data) {
+  async presentReply(data, signal) {
+    if (signal.aborted) return;
+    this._status("正在准备回复…", "ready");
+    await this._onReplyData(data, signal);
+  },
+
+  async _onReplyData(data, signal) {
     const expression = this.chooseExpression(data);
     const payload = {
       text: data.reply,
@@ -112,16 +118,20 @@ const Receiver = {
 
     if (payload.speakable) {
       try {
-        payload.audioUrl = await this.fetchSpeech(data.reply);
+        payload.audioUrl = await this.fetchSpeech(data.reply, signal);
       } catch (error) {
-        console.warn("取音频失败，保留文字：", error);
+        if (signal?.aborted) throw error;
         this._status("音频获取失败，仅显示文字", "error");
       }
     } else {
       this._status("该回复不朗读（隐私/等待）", "ready");
     }
 
-    if (this.onReply) this.onReply(payload);
+    try {
+      if (!signal?.aborted && this.onReply) await this.onReply(payload, signal);
+    } finally {
+      if (payload.audioUrl) URL.revokeObjectURL(payload.audioUrl);
+    }
   },
 
   // 文字链路：POST /dialogue → 拿 reply 结果（与 WS 的 reply 事件同结构）
@@ -141,8 +151,10 @@ const Receiver = {
   },
 
   // POST /speak → audio/wav → blob URL
-  async fetchSpeech(text) {
-    const response = await fetch(apiUrl("/speak"), {
+  async fetchSpeech(text, signal) {
+    // 真实会话只使用当前采集服务的同源代理。
+    const response = await fetch(signal ? "/speak" : apiUrl("/speak"), {
+      signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),

@@ -1,120 +1,53 @@
-# A22 任务四 · Mock 队友服务 + 数字人接收端
+# 小禾数字人语音对话
 
-## 一、先回答你的问题：这样能不能暂时解决问题？
+## 真实联调
 
-**能，而且这是标准做法**（契约先行 + Mock 驱动开发）。
+在仓库根目录打开 PowerShell。小禾的识别模型和中文语音按[主项目说明](../README.md)配置。数字人对话使用小禾生成的 WAV，电脑没有可用语音时保留回复文字。
 
-核心思路是把"队友的输出"和"你的接收"彻底拆成两个独立部分：
+1. 在第一个窗口启动成员二的服务。默认使用 8765 端口。
 
-```
-[模拟队友服务 mock_teammate.py]          [你的数字人接收端 receiver/]
-  POST /dialogue  → 文本+字段    ──┐
-  WS  /ws/voice   → reply 事件   ──┼──▶  receiver.js 接收 → 判断门禁 → 调 /speak
-  POST /speak     → audio/wav    ──┘         → 交给 M1 播放 + 驱动口型 + 切表情
-```
+   ```powershell
+   python run.py --no-browser
+   ```
 
-- 队友服务**不用等**：mock 按 GitHub 真实代码还原了全部字段和事件，你自己就能跑通整条链路。
-- 你的 M1 主体**不用改**：Live2D 加载、口型、表情全都保留，只加了一层 `receiver.js`。
-- 之后开会对接**成本极低**：确认真实接口后，只改 `config.js` 两个地址，接收端代码一行不用动。
+2. 在另一个窗口启动成员五的服务。首次运行需安装依赖。
 
-**局限（要心里有数）**：mock 用的是预生成音频和固定文本，不是真的 ASR/大模型。它验证的是"接口和联动流程对不对"，不是"队友模型效果好不好"。真实效果要等联调。
+   ```powershell
+   python -m pip install -r member5/requirements.txt
+   python member5/run_capture.py --no-browser
+   ```
 
----
+3. 使用本机 Chrome 或 Edge 打开 [数字人语音对话](http://127.0.0.1:8770/live)，点击「开始语音采集」，允许麦克风。无需开启摄像头。也可以从普通采集页顶部进入。
+4. 说「今天我有点想女儿了」，听完回复后继续说话。点击「停止朗读」能提前结束播报并继续采集。点击采集区的「停止」会结束整个会话连接。说「等一下让我想想」或提到验证码时，只显示提示，随后继续听。
 
-## 二、目录结构
+如果小禾已经运行在 8767 端口，跳过第 1 步，在第 2 步启动成员五时额外传入 `--voice-ws-url ws://127.0.0.1:8767/ws/voice`。模拟服务不要占用小禾的端口。
 
-```
-a22-mock-lab/
-├── mock_teammate.py        # ① 模拟队友服务（端口 8765）
-├── audio/                  # 6 个场景的 WAV（16kHz 单声道 PCM16，与队友 TTS 格式一致）
-│   ├── listen.wav  family.wav  joy.wav
-│   └── wait.wav    privacy.wav fallback.wav
-├── receiver/               # ② 你的数字人接收端（基于 M1）
-│   ├── index.html          # 页面：WS 推流 / 文字对话 / M1 原功能 / 表情
-│   ├── style.css           # M1 样式 + 联调区样式
-│   ├── config.js           # ★ 切换真实服务只改这里
-│   ├── receiver.js         # ★ 接收接口层（唯一随接口变化而改的文件）
-│   └── app.js              # M1 最后一版主体（只加了 playVoice 传参 + 回调注入）
-└── README.md
-```
+## 收音和播放
 
----
+- 成员五独占麦克风。浏览器只连接一次 `/ws/capture?playback=client&slow=1&session_id=…`。中继把音频交给成员二，将返回的 `reply` 直接传给成员四的 `presentReply`。
+- 收到 `endpoint` 后暂停转发，浏览器同时禁用麦克风音轨。等待或隐私场景，以及风险列表非空或格式异常的回复，均不请求朗读。
+- 浏览器使用同源 `POST /speak`。成员五根据语音服务地址转发原文，成员二仍校验该文本是否为最近生成且允许朗读的回复。
+- 播放结束、点击停止朗读、无需朗读或出现错误时，页面发送一次 `resume`。收到 `capture_resumed` 后才重新启用音轨。超过 90 秒仍未完成时会先中止取音或播放。切换会话或断开连接会取消旧轮次。
+- `/capture` 保留原有的自动恢复和手动恢复行为。只改模拟页面的 WS 地址无法接收另一条连接上的语音回复。
 
-## 三、运行步骤
+## 形象和素材
 
-### Windows（你的本机）
+没有 Live2D 素材时使用小禾的笑脸，口型随朗读音量变化。真实对话页从本机加载脚本。可把已有授权的模型及其相对路径依赖放入 `task4-digital-human/runtime/`，并按下列路径放置本机渲染库。该目录会作为静态资源提供，勿放入无关文件。
 
-用文件管理器进入 `a22-mock-lab` 文件夹，按 `Ctrl+L` 输入 `powershell` 回车，在打开的窗口里逐行执行：
-
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install "fastapi" "uvicorn[standard]"
-.\.venv\Scripts\python.exe mock_teammate.py
+```text
+runtime/
+  izumi_illust.model3.json
+  vendor/live2dcubismcore.min.js
+  vendor/pixi.min.js       (6.5.10)
+  vendor/cubism4.min.js    (pixi-live2d-display 0.4.0)
 ```
 
-浏览器打开 <http://127.0.0.1:8765/>。
+仓库不包含这些模型、库和示例 WAV。接入其他模型时需要一并核对表情文件名和口型参数。
 
-> 模型位置：把 `a22-mock-lab` 放到 `izumi` 文件夹里（与 `runtime` 同级），即 `E:\a22-assets\izumi\a22-mock-lab\`。因为 app.js 里模型路径是 `../runtime/...`，这样正好指向 `E:\a22-assets\izumi\runtime\izumi_illust.model3.json`。模型不用挪，代码不用改。
+## 独立模拟页
 
-### 怎么用页面
+在仓库根目录运行 `python task4-digital-human/mock_teammate.py 8766`，访问 [模拟场景页](http://127.0.0.1:8766/)。这里的场景按钮发送模拟指令，只用来调试接收端。该页面通过原有 CDN 加载渲染库。放入 `audio/` 下的 listen、family、joy、wait、privacy 和 fallback 同名 WAV 后可测试示例音频。缺少示例音时仍可测试文字和不朗读规则。
 
-1. **模拟队友推送事件（WS 主链路）**：先点一个场景按钮（如"开心"），再点"推 endpoint→reply"或"推 pending→endpoint→reply"。你会看到 reply 文本出现、字段元数据更新、表情切换、（可朗读时）播放对应音频并驱动口型。
-2. **模拟文字对话**：输入一句话、选场景、点"发送并朗读"，走 `POST /dialogue` → `POST /speak`。
-3. **验证门禁**：点"隐私"或"等待"场景推流，应显示文本但**不朗读**（meta 显示"不朗读"）。
-4. **M1 原功能**：示例语音下拉、表情按钮都还在，可单独测。
+## 复测
 
----
-
-## 四、mock 与真实契约的对应关系（已逐项验证）
-
-| 接口 | 真实队友代码依据 | mock 实现 | 验证结果 |
-| --- | --- | --- | --- |
-| `POST /dialogue` | `api.py:182-188` | 返回 `reply/intent/risk/source`，隐私带 `private_ref` | ✅ 字段一致 |
-| `POST /speak` | `api.py:195-204` | 白名单校验，返回 `audio/wav` | ✅ 白名单内 200、外 422 |
-| `WS /ws/voice` | `api.py:218-294` | `pending/endpoint/reply` 事件，reply 带全部字段 | ✅ 事件名/字段一致 |
-| `GET /health` | `api.py:166-180` | 返回状态字段 | ✅ |
-| 朗读门禁 | 前端 `index.html:329-338` | `intent=privacy`/`risk` 非空/`wait` 不朗读 | ✅ 三场景验证通过 |
-| WAV 格式 | `tts.py:83-90` 单声道 16bit | 预生成音频 s16/16000/1 | ✅ 格式一致 |
-
-**关键契约点**（写对接代码时最容易错）：
-- WS 事件字段是 `event`，不是 `type`；reply 事件里文本字段名是 `reply`。
-- `risk` 是**数组**（`[]` 表示无风险），不是字符串。
-- `source` ∈ `rule` / `fallback` / `ollama`。
-- `/speak` 只认"本服务最近生成且未命中风险"的 reply 原文，传任意文本会 `422`。
-
----
-
-## 五、切换回真实队友服务（会议确认后）
-
-只改 `receiver/config.js` 两行：
-
-```js
-API_BASE: "http://127.0.0.1:8765",        // 队友服务地址
-WS_URL:   "ws://127.0.0.1:8765/ws/voice", // 队友 WS 地址
-```
-
-然后**不要启动 mock 服务**，直接用浏览器打开队友服务的页面或把 receiver 放到队友服务能托管的位置。接收端 `receiver.js` 和 `app.js` 不用改。
-
-> 注意：真实服务用 WinRT 在本机合成语音（Windows 才有），所以 `/speak` 必须在你的 Windows 本机跑，不能在 Linux 服务器上跑。
-
----
-
-## 六、开会要跟队友确认的（代码里看不到的）
-
-1. **端口冲突**：真实队友服务默认也是 `:8765`。联调时要么停 mock、要么给 mock 换端口（`python mock_teammate.py 8766`）。
-2. **音频来源**：真实 `/speak` 依赖 Windows 中文语音，确认你本机装了中文声音；否则 `tts_ready=false`，只能看文字。
-3. **数字人端形态**：是复用队友 `static/index.html` 那套前端（把 SVG 太阳换成 Live2D），还是独立页面另连 WS？架构上要定，这决定接收层是嵌进队友页面还是独立跑。
-4. **成员1情绪接口**：目前 `intent/risk` 不是情绪标签，表情只能靠关键词。确认成员1什么时候提供真实特征接口。
-5. **成员5采集端**：`:8770` 已实现，语音帧中继到成员2。确认数字人是否要接它的 `quality`/`capture_resumed` 事件。
-
----
-
-## 七、验收自查清单
-
-- [ ] 页面能打开，WS 显示"已连接队友服务（模拟）"
-- [ ] 推 joy 场景：reply 文本出现、meta 显示 `intent=joy`、可朗读、表情变微笑、音频播放
-- [ ] 推 privacy 场景：显示文本但 meta 显示"不朗读"
-- [ ] 推 wait 场景：显示"好，您慢慢想"但不朗读
-- [ ] 文字链路：`POST /dialogue` 拿到 reply，`POST /speak` 拿到 WAV 播放
-- [ ] M1 原功能：示例语音、手动表情按钮正常
-- [ ] 改 config.js 地址后能连真实服务（联调时做）
+在 `member5` 目录中运行 `python -m unittest discover -s tests`。已安装 Playwright 和 Chrome 时再运行 `python -m tests.check_live`。后者使用模拟麦克风和本机语音桩，检查超过两秒的播放、手动停止、等待、隐私、风险、取音错误、解码错误及切换会话。

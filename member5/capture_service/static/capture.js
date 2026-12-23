@@ -26,6 +26,55 @@
   let voice = null;
   let camera = null;
   let lastRecordingUrl = null;
+  const live = location.pathname === '/live';
+  let receiver = null;
+
+  async function initLive() {
+    document.body.classList.add('live');
+    document.title = '小禾 · 数字人语音对话';
+    $('modeLink').href = '/capture';
+    $('modeLink').textContent = '普通采集';
+    $('avatarCard').hidden = false;
+    $('voiceStart').disabled = true;
+    try {
+      await import('/avatar/config.js');
+      await import('/avatar/receiver.js');
+      await import('/avatar/app.js');
+      receiver = window.A22Receiver;
+    } catch {
+      $('loading').textContent = '未找到数字人接收端，请检查 task4-digital-human/receiver 目录。';
+      $('status').textContent = '可切换到普通采集';
+    }
+    updateVoiceButtons();
+  }
+
+  function resumeAfterReply(s) {
+    if (s === voice && s.paused && s.ws.readyState === WebSocket.OPEN) {
+      s.ws.send('resume');
+    }
+  }
+
+  async function presentReply(s, data) {
+    if (s.turn) return;
+    const turn = s.turn = new AbortController();
+    // 超时先终止取音或播放，再恢复转发，避免声音进入下一轮。
+    const timeout = setTimeout(() => turn.abort(), 90000);
+    $('stop').disabled = false;
+    $('reply-text').textContent = data.reply || '';
+    setVoiceStatus('小禾正在回复，暂停转发麦克风声音', 'ok');
+    try {
+      await receiver.presentReply(data, turn.signal);
+    } catch (error) {
+      $('status').textContent = turn.signal.aborted ? '朗读已停止' : '朗读失败，已保留文字';
+    } finally {
+      clearTimeout(timeout);
+      if (voice === s && s.turn === turn) {
+        s.turn = null;
+        $('stop').disabled = true;
+        resumeAfterReply(s);
+      }
+    }
+  }
 
   function makeSession() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -69,9 +118,9 @@
 
   function updateVoiceButtons() {
     const active = !!voice;
-    $('voiceStart').disabled = active;
+    $('voiceStart').disabled = active || (live && !receiver);
     $('voiceStop').disabled = !active;
-    $('voiceFinish').disabled = !active;
+    $('voiceFinish').disabled = !active || voice.paused;
     $('voiceResume').disabled = !active;
     $('voiceDevice').disabled = active;
   }
@@ -155,6 +204,7 @@
     const seconds = (frames.length * 0.02).toFixed(2);
     $('turnSummary').textContent =
       '上一轮已录 ' + seconds + ' 秒（' + frames.length + ' 帧，16 kHz 单声道 PCM16），可点击播放器回听';
+    if (live) $('turnSummary').textContent = '上一轮已录 ' + seconds + ' 秒，停止采集后可以回听。';
   }
 
   function renderVideo(quality, width, height, sent, forwarded) {
@@ -184,6 +234,9 @@
       renderAudio(data.audio);
       return;
     }
+    if (live && (event === 'endpoint' || event === 'reply' || event === 'no_speech')) {
+      for (const track of voice.stream.getAudioTracks()) track.enabled = false;
+    }
     if (event === 'reply') {
       if (voice && !voice.paused) {
         voice.paused = true;
@@ -198,10 +251,19 @@
         $('transcriptWrap').hidden = true;
       }
       logEvent('reply' + (reply ? '：' + reply : ''));
-      setVoiceStatus('收到回复，稍后自动恢复采集；也可点“继续采集”立即恢复', 'ok');
+      if (live) {
+        updateVoiceButtons();
+        void presentReply(voice, data);
+      } else {
+        setVoiceStatus('收到回复，稍后自动恢复采集；也可点“继续采集”立即恢复', 'ok');
+      }
       return;
     }
     if (event === 'error') {
+      if (live) {
+        stopVoice('语音服务错误，请重新开始语音采集', 'err');
+        return;
+      }
       if (voice && !voice.paused) {
         voice.paused = true;
         finishTurn(voice);
@@ -213,11 +275,15 @@
     }
     if (event === 'capture_resumed') {
       if (voice) {
+        if (live) {
+          for (const track of voice.stream.getAudioTracks()) track.enabled = true;
+        }
         voice.paused = false;
         voice.turnFrames = [];
       }
       $('transcriptWrap').hidden = true;
-      const reason = data.reason === 'client' ? '手动' : '自动';
+      updateVoiceButtons();
+      const reason = live ? '本轮结束' : (data.reason === 'client' ? '手动' : '自动');
       setVoiceStatus('采集已恢复（' + reason + '），请继续说', 'ok');
       logEvent('capture_resumed（' + reason + '）');
       return;
@@ -229,6 +295,8 @@
         finishTurn(voice);
       }
       setVoiceStatus(text, 'warn');
+      updateVoiceButtons();
+      if (live && event === 'no_speech') resumeAfterReply(voice);
     } else if (event === 'pending' || event === 'resumed') {
       setVoiceStatus(text, 'warn');
     } else {
@@ -283,6 +351,12 @@
 
   function cleanupVoice(s) {
     if (!s) return;
+    if (s.turn) s.turn.abort();
+    if (live) {
+      $('stop').disabled = true;
+      $('turnAudio').controls = true;
+      $('status').textContent = '语音对话已停止';
+    }
     if (s.watchdog) clearInterval(s.watchdog);
     if (s.ws) {
       s.ws.onopen = null;
@@ -366,6 +440,11 @@
       paused: false, turnFrames: [],
     };
     voice = s;
+    if (live) {
+      $('turnAudio').pause();
+      $('turnAudio').controls = false;
+      $('status').textContent = '正在连接小禾…';
+    }
     $('audioLocalFrames').textContent = '0';
     $('turnSummary').textContent = '正在准备采集…';
     $('transcriptWrap').hidden = true;
@@ -420,12 +499,14 @@
       s.node.connect(s.gain);
       s.gain.connect(s.ctx.destination);
       const params = new URLSearchParams({ session_id: sessionId, slow: '1' });
+      if (live) params.set('playback', 'client');
       const wsUrl = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/capture?' + params.toString();
       const ws = s.ws = new WebSocket(wsUrl);
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => {
         if (voice !== s) return;
         s.startedAt = performance.now();
+        if (live) $('status').textContent = '我在听，您慢慢说';
         setVoiceStatus('语音中继已连接，请开始说话', 'ok');
         logEvent('语音中继已连接');
         updateVoiceButtons();
@@ -660,12 +741,18 @@
   }
 
   $('sessionId').textContent = sessionId;
+  if (live) {
+    $('stop').addEventListener('click', () => voice?.turn?.abort());
+    window.addEventListener('pagehide', () => stopVoice());
+    void initLive();
+  }
   $('newSession').addEventListener('click', () => {
     stopVoice(null, null);
     stopCamera(null, null);
     sessionId = makeSession();
     $('sessionId').textContent = sessionId;
     $('replyBox').textContent = '（无）';
+    if (live) $('reply-text').textContent = '';
     $('eventLog').replaceChildren();
     clearRecording();
   });
@@ -677,6 +764,7 @@
     setVoiceStatus('已提交当前这句话（finish）', null);
   });
   $('voiceResume').addEventListener('click', () => {
+    if (live) return;
     if (!voice || !voice.ws || voice.ws.readyState !== WebSocket.OPEN) return;
     voice.ws.send('resume');
   });

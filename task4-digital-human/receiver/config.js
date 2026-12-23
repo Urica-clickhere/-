@@ -1,10 +1,9 @@
-// 接收端配置。切换回队友真实服务时，只改这里的 API_BASE 和 WS_URL 即可。
+// API_BASE 和 WS_URL 仅供独立模拟页面使用，/live 复用采集页的连接。
 window.A22_RECEIVER_CONFIG = {
   // "" 表示同源（由 mock_teammate.py 托管，默认 8765）。
-  // 接真实队友服务时改成 "http://127.0.0.1:8765"。
   API_BASE: "",
 
-  // WS 地址。同源时自动推导；接真实服务时填 "ws://127.0.0.1:8765/ws/voice"。
+  // 模拟 WS 地址，同源时自动推导。
   WS_URL: "",
 
   SESSION_ID: "dh-" + Math.random().toString(36).slice(2, 10),
