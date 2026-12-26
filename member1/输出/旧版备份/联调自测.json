@@ -1,0 +1,93 @@
+{
+  "服务": "http://127.0.0.1:8100",
+  "音频帧发出": 324,
+  "视频帧发出": 162,
+  "收到推送": 28,
+  "实测推送Hz": 5.0,
+  "成员三POST收到": 29,
+  "最后一帧": {
+    "clip": "zice",
+    "t": 189,
+    "state": {
+      "au": {
+        "AU1": 0.136,
+        "AU2": 0.167,
+        "AU4": 0.103,
+        "AU6": 0.995,
+        "AU7": 0.998,
+        "AU9": 0.999,
+        "AU10": 0.987,
+        "AU12": 0.99,
+        "AU14": 0.318,
+        "AU15": 0.783,
+        "AU17": 0.517,
+        "AU23": 0.538,
+        "AU24": 0.109,
+        "AU25": 0.559,
+        "AU26": 0.049
+      },
+      "valence": -0.134,
+      "arousal": 0.236,
+      "expr": {
+        "Neutral": 0.656,
+        "Happy": 0.111,
+        "Sad": 0.017,
+        "Surprise": 0.004,
+        "Fear": 0.022,
+        "Disgust": 0.096,
+        "Anger": 0.09,
+        "Contempt": 0.004
+      }
+    },
+    "conflict": {
+      "score": null,
+      "evidence": []
+    },
+    "willingness": {
+      "score": 0.919,
+      "level": "可主动搭话"
+    },
+    "decision": "可主动搭话",
+    "schema": "member1.state.v1",
+    "session_id": "zice",
+    "ts_ms": 7561,
+    "paused": false,
+    "ready": true,
+    "frames": 190,
+    "face_ok": true,
+    "speech": false,
+    "underrun": 3,
+    "confidence": 0.733,
+    "conflict_text": ""
+  },
+  "会话简报": {
+    "sessions": [
+      {
+        "session_id": "zice",
+        "frames": 191,
+        "paused": false,
+        "ready": true,
+        "face_ok": true,
+        "underrun": 4,
+        "error": null,
+        "idle_s": 0.9,
+        "sr_in": 16000
+      }
+    ]
+  },
+  "检查": {
+    "收到推送": true,
+    "预热后才推": true,
+    "契约字段齐全": true,
+    "state 25 维": true,
+    "暂停期有帧": true,
+    "恢复后有帧": true,
+    "文本后有矛盾分": true,
+    "有人脸帧": true,
+    "意愿三档合法": true,
+    "推送频率约 5Hz": true,
+    "POST 推给成员三": true,
+    "两条路内容一致": true
+  },
+  "全部通过": true
+}

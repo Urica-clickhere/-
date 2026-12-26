@@ -1,0 +1,1284 @@
+{
+  "source": "file",
+  "video": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+  "n_frames": 751,
+  "fps": 25,
+  "states": [
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.088,
+          "AU2": 0.111,
+          "AU4": 0.236,
+          "AU6": 0.984,
+          "AU7": 0.998,
+          "AU9": 0.999,
+          "AU10": 0.924,
+          "AU12": 0.991,
+          "AU14": 0.761,
+          "AU15": 0.968,
+          "AU17": 0.559,
+          "AU23": 0.842,
+          "AU24": 0.042,
+          "AU25": 0.224,
+          "AU26": 0.021
+        },
+        "valence": -0.192,
+        "arousal": 0.201,
+        "expr": {
+          "Neutral": 0.839,
+          "Happy": 0.02,
+          "Sad": 0.008,
+          "Surprise": 0.001,
+          "Fear": 0.008,
+          "Disgust": 0.034,
+          "Anger": 0.09,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.826,
+        "level": "可主动搭话"
+      },
+      "decision": "可主动搭话"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.1,
+          "AU2": 0.113,
+          "AU4": 0.342,
+          "AU6": 0.976,
+          "AU7": 0.997,
+          "AU9": 0.998,
+          "AU10": 0.827,
+          "AU12": 0.988,
+          "AU14": 0.835,
+          "AU15": 0.987,
+          "AU17": 0.452,
+          "AU23": 0.913,
+          "AU24": 0.029,
+          "AU25": 0.136,
+          "AU26": 0.021
+        },
+        "valence": -0.195,
+        "arousal": 0.227,
+        "expr": {
+          "Neutral": 0.82,
+          "Happy": 0.01,
+          "Sad": 0.006,
+          "Surprise": 0.001,
+          "Fear": 0.008,
+          "Disgust": 0.027,
+          "Anger": 0.127,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.906,
+        "level": "可主动搭话"
+      },
+      "decision": "可主动搭话"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.111,
+          "AU2": 0.117,
+          "AU4": 0.392,
+          "AU6": 0.969,
+          "AU7": 0.997,
+          "AU9": 0.998,
+          "AU10": 0.765,
+          "AU12": 0.987,
+          "AU14": 0.874,
+          "AU15": 0.992,
+          "AU17": 0.394,
+          "AU23": 0.937,
+          "AU24": 0.023,
+          "AU25": 0.092,
+          "AU26": 0.016
+        },
+        "valence": -0.188,
+        "arousal": 0.244,
+        "expr": {
+          "Neutral": 0.823,
+          "Happy": 0.007,
+          "Sad": 0.004,
+          "Surprise": 0.001,
+          "Fear": 0.007,
+          "Disgust": 0.024,
+          "Anger": 0.134,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.905,
+        "level": "可主动搭话"
+      },
+      "decision": "可主动搭话"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.097,
+          "AU2": 0.108,
+          "AU4": 0.357,
+          "AU6": 0.97,
+          "AU7": 0.997,
+          "AU9": 0.998,
+          "AU10": 0.781,
+          "AU12": 0.988,
+          "AU14": 0.86,
+          "AU15": 0.991,
+          "AU17": 0.371,
+          "AU23": 0.934,
+          "AU24": 0.026,
+          "AU25": 0.087,
+          "AU26": 0.016
+        },
+        "valence": -0.184,
+        "arousal": 0.234,
+        "expr": {
+          "Neutral": 0.819,
+          "Happy": 0.008,
+          "Sad": 0.005,
+          "Surprise": 0.001,
+          "Fear": 0.007,
+          "Disgust": 0.025,
+          "Anger": 0.134,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.888,
+        "level": "可主动搭话"
+      },
+      "decision": "可主动搭话"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.126,
+          "AU2": 0.147,
+          "AU4": 0.382,
+          "AU6": 0.967,
+          "AU7": 0.997,
+          "AU9": 0.998,
+          "AU10": 0.774,
+          "AU12": 0.987,
+          "AU14": 0.895,
+          "AU15": 0.989,
+          "AU17": 0.384,
+          "AU23": 0.93,
+          "AU24": 0.055,
+          "AU25": 0.122,
+          "AU26": 0.017
+        },
+        "valence": -0.168,
+        "arousal": 0.224,
+        "expr": {
+          "Neutral": 0.825,
+          "Happy": 0.011,
+          "Sad": 0.004,
+          "Surprise": 0.001,
+          "Fear": 0.006,
+          "Disgust": 0.028,
+          "Anger": 0.124,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.905,
+        "level": "可主动搭话"
+      },
+      "decision": "可主动搭话"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.146,
+          "AU2": 0.16,
+          "AU4": 0.322,
+          "AU6": 0.955,
+          "AU7": 0.995,
+          "AU9": 0.998,
+          "AU10": 0.745,
+          "AU12": 0.987,
+          "AU14": 0.931,
+          "AU15": 0.99,
+          "AU17": 0.445,
+          "AU23": 0.929,
+          "AU24": 0.095,
+          "AU25": 0.13,
+          "AU26": 0.016
+        },
+        "valence": -0.164,
+        "arousal": 0.217,
+        "expr": {
+          "Neutral": 0.837,
+          "Happy": 0.012,
+          "Sad": 0.003,
+          "Surprise": 0.001,
+          "Fear": 0.005,
+          "Disgust": 0.021,
+          "Anger": 0.12,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.647,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.135,
+          "AU2": 0.108,
+          "AU4": 0.282,
+          "AU6": 0.957,
+          "AU7": 0.995,
+          "AU9": 0.998,
+          "AU10": 0.701,
+          "AU12": 0.987,
+          "AU14": 0.943,
+          "AU15": 0.991,
+          "AU17": 0.467,
+          "AU23": 0.936,
+          "AU24": 0.058,
+          "AU25": 0.078,
+          "AU26": 0.014
+        },
+        "valence": -0.173,
+        "arousal": 0.232,
+        "expr": {
+          "Neutral": 0.852,
+          "Happy": 0.01,
+          "Sad": 0.003,
+          "Surprise": 0.001,
+          "Fear": 0.007,
+          "Disgust": 0.016,
+          "Anger": 0.11,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.646,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.107,
+          "AU2": 0.096,
+          "AU4": 0.431,
+          "AU6": 0.968,
+          "AU7": 0.997,
+          "AU9": 0.998,
+          "AU10": 0.703,
+          "AU12": 0.991,
+          "AU14": 0.94,
+          "AU15": 0.992,
+          "AU17": 0.351,
+          "AU23": 0.947,
+          "AU24": 0.09,
+          "AU25": 0.088,
+          "AU26": 0.013
+        },
+        "valence": -0.172,
+        "arousal": 0.206,
+        "expr": {
+          "Neutral": 0.841,
+          "Happy": 0.011,
+          "Sad": 0.004,
+          "Surprise": 0.001,
+          "Fear": 0.006,
+          "Disgust": 0.024,
+          "Anger": 0.112,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.689,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.169,
+          "AU2": 0.108,
+          "AU4": 0.563,
+          "AU6": 0.953,
+          "AU7": 0.996,
+          "AU9": 0.998,
+          "AU10": 0.633,
+          "AU12": 0.99,
+          "AU14": 0.959,
+          "AU15": 0.993,
+          "AU17": 0.42,
+          "AU23": 0.951,
+          "AU24": 0.17,
+          "AU25": 0.108,
+          "AU26": 0.016
+        },
+        "valence": -0.167,
+        "arousal": 0.211,
+        "expr": {
+          "Neutral": 0.844,
+          "Happy": 0.012,
+          "Sad": 0.003,
+          "Surprise": 0.001,
+          "Fear": 0.005,
+          "Disgust": 0.021,
+          "Anger": 0.115,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.722,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.207,
+          "AU2": 0.099,
+          "AU4": 0.527,
+          "AU6": 0.92,
+          "AU7": 0.994,
+          "AU9": 0.997,
+          "AU10": 0.543,
+          "AU12": 0.982,
+          "AU14": 0.961,
+          "AU15": 0.992,
+          "AU17": 0.503,
+          "AU23": 0.934,
+          "AU24": 0.156,
+          "AU25": 0.112,
+          "AU26": 0.021
+        },
+        "valence": -0.169,
+        "arousal": 0.224,
+        "expr": {
+          "Neutral": 0.842,
+          "Happy": 0.013,
+          "Sad": 0.002,
+          "Surprise": 0.001,
+          "Fear": 0.006,
+          "Disgust": 0.016,
+          "Anger": 0.12,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.678,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.213,
+          "AU2": 0.168,
+          "AU4": 0.539,
+          "AU6": 0.911,
+          "AU7": 0.992,
+          "AU9": 0.996,
+          "AU10": 0.556,
+          "AU12": 0.977,
+          "AU14": 0.944,
+          "AU15": 0.992,
+          "AU17": 0.389,
+          "AU23": 0.939,
+          "AU24": 0.083,
+          "AU25": 0.111,
+          "AU26": 0.023
+        },
+        "valence": -0.181,
+        "arousal": 0.234,
+        "expr": {
+          "Neutral": 0.789,
+          "Happy": 0.011,
+          "Sad": 0.002,
+          "Surprise": 0.001,
+          "Fear": 0.006,
+          "Disgust": 0.023,
+          "Anger": 0.167,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.712,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.199,
+          "AU2": 0.17,
+          "AU4": 0.593,
+          "AU6": 0.927,
+          "AU7": 0.993,
+          "AU9": 0.996,
+          "AU10": 0.586,
+          "AU12": 0.981,
+          "AU14": 0.945,
+          "AU15": 0.992,
+          "AU17": 0.388,
+          "AU23": 0.944,
+          "AU24": 0.117,
+          "AU25": 0.133,
+          "AU26": 0.02
+        },
+        "valence": -0.186,
+        "arousal": 0.24,
+        "expr": {
+          "Neutral": 0.783,
+          "Happy": 0.01,
+          "Sad": 0.003,
+          "Surprise": 0.002,
+          "Fear": 0.006,
+          "Disgust": 0.034,
+          "Anger": 0.162,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.707,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.13,
+          "AU2": 0.095,
+          "AU4": 0.524,
+          "AU6": 0.917,
+          "AU7": 0.993,
+          "AU9": 0.995,
+          "AU10": 0.591,
+          "AU12": 0.984,
+          "AU14": 0.931,
+          "AU15": 0.988,
+          "AU17": 0.498,
+          "AU23": 0.92,
+          "AU24": 0.154,
+          "AU25": 0.245,
+          "AU26": 0.025
+        },
+        "valence": -0.147,
+        "arousal": 0.244,
+        "expr": {
+          "Neutral": 0.813,
+          "Happy": 0.023,
+          "Sad": 0.002,
+          "Surprise": 0.002,
+          "Fear": 0.006,
+          "Disgust": 0.044,
+          "Anger": 0.11,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.692,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.074,
+          "AU2": 0.054,
+          "AU4": 0.385,
+          "AU6": 0.945,
+          "AU7": 0.995,
+          "AU9": 0.996,
+          "AU10": 0.754,
+          "AU12": 0.99,
+          "AU14": 0.886,
+          "AU15": 0.977,
+          "AU17": 0.587,
+          "AU23": 0.87,
+          "AU24": 0.186,
+          "AU25": 0.412,
+          "AU26": 0.031
+        },
+        "valence": -0.096,
+        "arousal": 0.244,
+        "expr": {
+          "Neutral": 0.797,
+          "Happy": 0.055,
+          "Sad": 0.002,
+          "Surprise": 0.002,
+          "Fear": 0.006,
+          "Disgust": 0.052,
+          "Anger": 0.086,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.695,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.096,
+          "AU2": 0.071,
+          "AU4": 0.363,
+          "AU6": 0.963,
+          "AU7": 0.996,
+          "AU9": 0.998,
+          "AU10": 0.797,
+          "AU12": 0.991,
+          "AU14": 0.906,
+          "AU15": 0.973,
+          "AU17": 0.399,
+          "AU23": 0.855,
+          "AU24": 0.292,
+          "AU25": 0.364,
+          "AU26": 0.024
+        },
+        "valence": -0.084,
+        "arousal": 0.21,
+        "expr": {
+          "Neutral": 0.809,
+          "Happy": 0.059,
+          "Sad": 0.003,
+          "Surprise": 0.001,
+          "Fear": 0.005,
+          "Disgust": 0.042,
+          "Anger": 0.081,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.694,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.082,
+          "AU2": 0.063,
+          "AU4": 0.492,
+          "AU6": 0.968,
+          "AU7": 0.996,
+          "AU9": 0.999,
+          "AU10": 0.741,
+          "AU12": 0.994,
+          "AU14": 0.922,
+          "AU15": 0.987,
+          "AU17": 0.298,
+          "AU23": 0.918,
+          "AU24": 0.201,
+          "AU25": 0.208,
+          "AU26": 0.015
+        },
+        "valence": -0.105,
+        "arousal": 0.193,
+        "expr": {
+          "Neutral": 0.853,
+          "Happy": 0.034,
+          "Sad": 0.002,
+          "Surprise": 0.001,
+          "Fear": 0.003,
+          "Disgust": 0.036,
+          "Anger": 0.072,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.695,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.109,
+          "AU2": 0.071,
+          "AU4": 0.522,
+          "AU6": 0.967,
+          "AU7": 0.997,
+          "AU9": 0.999,
+          "AU10": 0.715,
+          "AU12": 0.994,
+          "AU14": 0.948,
+          "AU15": 0.992,
+          "AU17": 0.347,
+          "AU23": 0.94,
+          "AU24": 0.212,
+          "AU25": 0.153,
+          "AU26": 0.013
+        },
+        "valence": -0.12,
+        "arousal": 0.191,
+        "expr": {
+          "Neutral": 0.87,
+          "Happy": 0.024,
+          "Sad": 0.002,
+          "Surprise": 0.001,
+          "Fear": 0.003,
+          "Disgust": 0.028,
+          "Anger": 0.073,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.707,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.131,
+          "AU2": 0.102,
+          "AU4": 0.427,
+          "AU6": 0.916,
+          "AU7": 0.994,
+          "AU9": 0.997,
+          "AU10": 0.632,
+          "AU12": 0.982,
+          "AU14": 0.937,
+          "AU15": 0.992,
+          "AU17": 0.436,
+          "AU23": 0.926,
+          "AU24": 0.102,
+          "AU25": 0.198,
+          "AU26": 0.027
+        },
+        "valence": -0.128,
+        "arousal": 0.226,
+        "expr": {
+          "Neutral": 0.844,
+          "Happy": 0.02,
+          "Sad": 0.001,
+          "Surprise": 0.001,
+          "Fear": 0.003,
+          "Disgust": 0.022,
+          "Anger": 0.108,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.7,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.199,
+          "AU2": 0.17,
+          "AU4": 0.46,
+          "AU6": 0.916,
+          "AU7": 0.993,
+          "AU9": 0.997,
+          "AU10": 0.641,
+          "AU12": 0.979,
+          "AU14": 0.95,
+          "AU15": 0.992,
+          "AU17": 0.521,
+          "AU23": 0.932,
+          "AU24": 0.078,
+          "AU25": 0.208,
+          "AU26": 0.043
+        },
+        "valence": -0.135,
+        "arousal": 0.231,
+        "expr": {
+          "Neutral": 0.822,
+          "Happy": 0.017,
+          "Sad": 0.002,
+          "Surprise": 0.001,
+          "Fear": 0.004,
+          "Disgust": 0.023,
+          "Anger": 0.131,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.694,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.176,
+          "AU2": 0.172,
+          "AU4": 0.353,
+          "AU6": 0.9,
+          "AU7": 0.991,
+          "AU9": 0.997,
+          "AU10": 0.645,
+          "AU12": 0.969,
+          "AU14": 0.928,
+          "AU15": 0.988,
+          "AU17": 0.456,
+          "AU23": 0.895,
+          "AU24": 0.042,
+          "AU25": 0.193,
+          "AU26": 0.036
+        },
+        "valence": -0.15,
+        "arousal": 0.244,
+        "expr": {
+          "Neutral": 0.827,
+          "Happy": 0.014,
+          "Sad": 0.002,
+          "Surprise": 0.001,
+          "Fear": 0.004,
+          "Disgust": 0.019,
+          "Anger": 0.132,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.694,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.193,
+          "AU2": 0.153,
+          "AU4": 0.398,
+          "AU6": 0.938,
+          "AU7": 0.995,
+          "AU9": 0.997,
+          "AU10": 0.668,
+          "AU12": 0.98,
+          "AU14": 0.939,
+          "AU15": 0.99,
+          "AU17": 0.473,
+          "AU23": 0.927,
+          "AU24": 0.056,
+          "AU25": 0.143,
+          "AU26": 0.027
+        },
+        "valence": -0.167,
+        "arousal": 0.226,
+        "expr": {
+          "Neutral": 0.839,
+          "Happy": 0.011,
+          "Sad": 0.003,
+          "Surprise": 0.002,
+          "Fear": 0.007,
+          "Disgust": 0.018,
+          "Anger": 0.12,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.792,
+        "level": "先短句试探"
+      },
+      "decision": "先短句试探"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.14,
+          "AU2": 0.056,
+          "AU4": 0.458,
+          "AU6": 0.964,
+          "AU7": 0.997,
+          "AU9": 0.997,
+          "AU10": 0.619,
+          "AU12": 0.989,
+          "AU14": 0.955,
+          "AU15": 0.987,
+          "AU17": 0.481,
+          "AU23": 0.926,
+          "AU24": 0.23,
+          "AU25": 0.116,
+          "AU26": 0.016
+        },
+        "valence": -0.181,
+        "arousal": 0.19,
+        "expr": {
+          "Neutral": 0.869,
+          "Happy": 0.014,
+          "Sad": 0.004,
+          "Surprise": 0.002,
+          "Fear": 0.01,
+          "Disgust": 0.014,
+          "Anger": 0.087,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.73,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.098,
+          "AU2": 0.051,
+          "AU4": 0.547,
+          "AU6": 0.958,
+          "AU7": 0.997,
+          "AU9": 0.997,
+          "AU10": 0.602,
+          "AU12": 0.991,
+          "AU14": 0.945,
+          "AU15": 0.989,
+          "AU17": 0.381,
+          "AU23": 0.933,
+          "AU24": 0.248,
+          "AU25": 0.12,
+          "AU26": 0.016
+        },
+        "valence": -0.191,
+        "arousal": 0.184,
+        "expr": {
+          "Neutral": 0.851,
+          "Happy": 0.018,
+          "Sad": 0.005,
+          "Surprise": 0.002,
+          "Fear": 0.008,
+          "Disgust": 0.023,
+          "Anger": 0.094,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.747,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.116,
+          "AU2": 0.062,
+          "AU4": 0.628,
+          "AU6": 0.952,
+          "AU7": 0.996,
+          "AU9": 0.997,
+          "AU10": 0.564,
+          "AU12": 0.991,
+          "AU14": 0.947,
+          "AU15": 0.993,
+          "AU17": 0.387,
+          "AU23": 0.953,
+          "AU24": 0.208,
+          "AU25": 0.089,
+          "AU26": 0.017
+        },
+        "valence": -0.186,
+        "arousal": 0.197,
+        "expr": {
+          "Neutral": 0.818,
+          "Happy": 0.013,
+          "Sad": 0.004,
+          "Surprise": 0.002,
+          "Fear": 0.007,
+          "Disgust": 0.019,
+          "Anger": 0.137,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.726,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.134,
+          "AU2": 0.097,
+          "AU4": 0.585,
+          "AU6": 0.926,
+          "AU7": 0.994,
+          "AU9": 0.997,
+          "AU10": 0.567,
+          "AU12": 0.982,
+          "AU14": 0.922,
+          "AU15": 0.994,
+          "AU17": 0.374,
+          "AU23": 0.952,
+          "AU24": 0.046,
+          "AU25": 0.083,
+          "AU26": 0.027
+        },
+        "valence": -0.164,
+        "arousal": 0.246,
+        "expr": {
+          "Neutral": 0.755,
+          "Happy": 0.009,
+          "Sad": 0.002,
+          "Surprise": 0.002,
+          "Fear": 0.007,
+          "Disgust": 0.018,
+          "Anger": 0.207,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.726,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.192,
+          "AU2": 0.175,
+          "AU4": 0.464,
+          "AU6": 0.93,
+          "AU7": 0.992,
+          "AU9": 0.997,
+          "AU10": 0.635,
+          "AU12": 0.979,
+          "AU14": 0.912,
+          "AU15": 0.991,
+          "AU17": 0.376,
+          "AU23": 0.943,
+          "AU24": 0.043,
+          "AU25": 0.074,
+          "AU26": 0.014
+        },
+        "valence": -0.183,
+        "arousal": 0.254,
+        "expr": {
+          "Neutral": 0.744,
+          "Happy": 0.008,
+          "Sad": 0.003,
+          "Surprise": 0.002,
+          "Fear": 0.008,
+          "Disgust": 0.023,
+          "Anger": 0.212,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.72,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.201,
+          "AU2": 0.167,
+          "AU4": 0.471,
+          "AU6": 0.918,
+          "AU7": 0.991,
+          "AU9": 0.996,
+          "AU10": 0.596,
+          "AU12": 0.974,
+          "AU14": 0.931,
+          "AU15": 0.99,
+          "AU17": 0.351,
+          "AU23": 0.936,
+          "AU24": 0.063,
+          "AU25": 0.11,
+          "AU26": 0.024
+        },
+        "valence": -0.176,
+        "arousal": 0.245,
+        "expr": {
+          "Neutral": 0.751,
+          "Happy": 0.009,
+          "Sad": 0.003,
+          "Surprise": 0.002,
+          "Fear": 0.008,
+          "Disgust": 0.024,
+          "Anger": 0.202,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.705,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.19,
+          "AU2": 0.134,
+          "AU4": 0.55,
+          "AU6": 0.912,
+          "AU7": 0.991,
+          "AU9": 0.996,
+          "AU10": 0.557,
+          "AU12": 0.977,
+          "AU14": 0.942,
+          "AU15": 0.993,
+          "AU17": 0.357,
+          "AU23": 0.948,
+          "AU24": 0.069,
+          "AU25": 0.117,
+          "AU26": 0.03
+        },
+        "valence": -0.168,
+        "arousal": 0.244,
+        "expr": {
+          "Neutral": 0.744,
+          "Happy": 0.011,
+          "Sad": 0.003,
+          "Surprise": 0.002,
+          "Fear": 0.006,
+          "Disgust": 0.025,
+          "Anger": 0.209,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.768,
+        "level": "先短句试探"
+      },
+      "decision": "先短句试探"
+    },
+    {
+      "clip": "C:/Users/32112/Desktop/创新实践/大作业/data/val/val/Video_files/NoXI/001_2016-03-17_Paris/Expert_video/1.mp4",
+      "t": 751,
+      "state": {
+        "au": {
+          "AU1": 0.148,
+          "AU2": 0.093,
+          "AU4": 0.514,
+          "AU6": 0.944,
+          "AU7": 0.995,
+          "AU9": 0.997,
+          "AU10": 0.556,
+          "AU12": 0.988,
+          "AU14": 0.962,
+          "AU15": 0.994,
+          "AU17": 0.36,
+          "AU23": 0.96,
+          "AU24": 0.1,
+          "AU25": 0.065,
+          "AU26": 0.018
+        },
+        "valence": -0.181,
+        "arousal": 0.236,
+        "expr": {
+          "Neutral": 0.798,
+          "Happy": 0.009,
+          "Sad": 0.004,
+          "Surprise": 0.002,
+          "Fear": 0.008,
+          "Disgust": 0.022,
+          "Anger": 0.157,
+          "Contempt": 0.0
+        }
+      },
+      "conflict": {
+        "score": null,
+        "evidence": []
+      },
+      "willingness": {
+        "score": 0.759,
+        "level": "只做安全确认"
+      },
+      "decision": "只做安全确认"
+    }
+  ]
+}

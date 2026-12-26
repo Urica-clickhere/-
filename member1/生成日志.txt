@@ -1,7 +1,0 @@
-[生成] 官方顺序样本 1086 个；val 缓存可查 1124 条
-[生成] 不同 val 缓存段 1086 个（1086 样本正反向各半）
-[生成] 模型 best_epoch=18，val 逐样本 CCC=0.0224；预测 1086 段
-[生成] 条件均值预测完成 1.7s
-[生成] kNN 检索完成：1086 个 val 片段 × top-10；平均 top1 相似度 0.716
-[生成] 已写出 C:\Users\32112\WorkBuddy\2026-12-02-17-15-53\A22-情感陪护数字人\成员一_感知与状态理解\输出\prediction_emotion.npy (814.5 MB)，耗时 6s
-{'N': 1086, 'K': 10, 'T': 750, 'D': 25, 'ndiv': 2, 'alpha_knn': 0.9, 'sync_scale': 1.3, 'zhongzi': 0, 'uniq_val_rows': 1086, 'prediction_path': 'C:\\Users\\32112\\WorkBuddy\\2026-12-02-17-15-53\\A22-情感陪护数字人\\成员一_感知与状态理解\\输出\\prediction_emotion.npy', 'prediction_MB': 814.5, 'best_epoch': 18, 'val_ccc': 0.022398972883820534, 'haoshi_miao': 5.6}
