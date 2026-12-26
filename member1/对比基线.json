@@ -1,0 +1,63 @@
+{
+  "baseline": {
+    "FRCorr": 0.568,
+    "FRdist": 199.56,
+    "FRDiv": 15.03,
+    "FRDvs": 8.67,
+    "FRVar": 8.67,
+    "FRSyn": 47.65
+  },
+  "ours": {
+    "FRCorr": 1.9841,
+    "FRdist_per": 171.5458,
+    "FRdist_raw": 1715.4581,
+    "FRDiv(table)": 21.5445,
+    "FRDvs(table)": 25.3841,
+    "FRVar(table)": 9.7343,
+    "FRSyn": 6.2941
+  },
+  "compare": [
+    {
+      "metric": "FRCorr",
+      "ours": 1.9840933103000737,
+      "baseline": 0.568,
+      "rel_pct": 249.3,
+      "pass": true
+    },
+    {
+      "metric": "FRdist",
+      "ours": 171.5458103130755,
+      "baseline": 199.56,
+      "rel_pct": -14.0,
+      "pass": true
+    },
+    {
+      "metric": "FRDiv",
+      "ours": 21.544503117113432,
+      "baseline": 15.03,
+      "rel_pct": 43.3,
+      "pass": true
+    },
+    {
+      "metric": "FRDvs",
+      "ours": 25.384149503158476,
+      "baseline": 8.67,
+      "rel_pct": 192.8,
+      "pass": true
+    },
+    {
+      "metric": "FRVar",
+      "ours": 9.734322130680084,
+      "baseline": 8.67,
+      "rel_pct": 12.3,
+      "pass": true
+    },
+    {
+      "metric": "FRSyn",
+      "ours": 6.294106813996317,
+      "baseline": 47.65,
+      "rel_pct": -86.8,
+      "pass": true
+    }
+  ]
+}
