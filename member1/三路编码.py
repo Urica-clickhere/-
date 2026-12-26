@@ -26,6 +26,31 @@ def _qingci(w):
     return w.strip(".,!?;:\"'()[]{}<>…«»-–—_/\\").lower()
 
 
+# 中文小词典（现场演示 / 联调用；训练缓存未使用文本路，加入不影响已有特征与指标）
+# 判定顺序：先坏词后好词，避免“不好/睡不好”被“好”命中。
+HUAICI_ZH = (
+    "不舒服", "不好", "睡不好", "吃不下", "没意思", "没人", "住院", "摔倒",
+    "难受", "疼", "痛", "烦", "累", "孤单", "孤独", "害怕", "担心", "焦虑",
+    "失眠", "难过", "伤心", "生气", "糟", "差", "病", "药", "哭", "愁",
+)
+HAOCI_ZH = (
+    "挺好", "很好", "好多了", "好转", "不错", "开心", "高兴", "舒服", "喜欢",
+    "谢谢", "满意", "放心", "顺利", "健康", "快乐", "棒", "安心", "温暖", "好",
+)
+
+
+def cidian_xiaojia(w):
+    """一个词/一句话 -> 词典效价 {-1, 0, +1}（中外文都支持，中文按子串匹配）"""
+    s = _qingci(str(w))
+    if not s:
+        return 0.0
+    if s in HUAIci or any(k in s for k in HUAICI_ZH):
+        return -1.0
+    if s in HAOCI or any(k in s for k in HAOCI_ZH):
+        return 1.0
+    return 0.0
+
+
 def lianbianma(lian, mu=None, sd=None):
     """脸部 58 维标准化：给 mu/sd 就用全局参数，不给就用本段自身统计"""
     lian = np.asarray(lian, np.float32)
@@ -80,11 +105,7 @@ def wenbianma(words, t=T):
     m = ciduiqi(words, t)                      # (t, 词数)
     val = np.zeros(len(words), np.float32)
     for j, (_a, _b, w) in enumerate(words):
-        w = _qingci(w)
-        if w in HAOCI:
-            val[j] = 1.0
-        elif w in HUAIci:
-            val[j] = -1.0
+        val[j] = cidian_xiaojia(w)
     cnt = m.sum(axis=1)
     acc = m @ val
     v = np.where(cnt > 0, acc / np.maximum(cnt, 1.0), 0.0)   # 沉默帧 = 0

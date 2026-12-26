@@ -1,0 +1,10 @@
+.idea/
+__pycache__/
+*.pyc
+依赖/
+缓存/train_*.npy
+缓存/val_*.npy
+缓存/whisper_*/
+输出/prediction_emotion.npy
+输出/预测_条件均值.npy
+输出/实时记录/实况*

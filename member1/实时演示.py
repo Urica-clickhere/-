@@ -36,6 +36,7 @@ import 状态预测模型 as yc
 from 话术引擎 import Huashu, huifu
 from 代理校准 import (JIAOZHUN_LU, D_VIS, chuangjian_tiquqi, tiqu_zhen, bucha,
                       shiyong, _task_lujing)
+from 流式感知 import MaodunChuang, wenben_shichang
 
 
 # ======================================================================
@@ -365,7 +366,8 @@ class ShishiYuce:
         _, zhengti = yy.kaikou(wil)
         med = float(np.nanmedian(wil))
         return {"state": state, "willing": med, "decision": zhengti,
-                "willing_frames": wil, "detail": xijie, "L": len(self.b87)}
+                "willing_frames": wil, "detail": xijie, "L": len(self.b87),
+                "p25": p25[0], "y4": y4[0]}
 
 
 def _yanse_zhuangtai(state):
@@ -491,7 +493,7 @@ def zhu():
 
     # 录制缓冲
     rec = {"feat87": [], "proxy58": [], "state25": [], "willing": [],
-           "face_ok": [], "yin_ok": [], "time": []}
+           "face_ok": [], "yin_ok": [], "time": [], "conflict": []}
     lines_last = None
     bars_last = None
     i_frame = 0
@@ -499,6 +501,10 @@ def zhu():
     last_valid58 = None
     bs_zui = None               # 最近一次检测到人脸时 MediaPipe 的 52 维 blendshape（直接读到的您的表情）
     jieguo = None
+    mdc = MaodunChuang(200)     # 矛盾分滚动窗口（创新点③），文本路来自 ASR
+    wen_dao = -1                # 文本活跃到第几帧
+    wen_v = 0.0                 # 该句词典效价
+    md_now = (None, [])         # (矛盾分 or None, 证据)
     preview_vis = None
     zimu = {"key": None, "text": "", "t0": 0.0}
     zimu_str = "（正在听您说话…）"
@@ -587,6 +593,8 @@ def zhu():
                 if h:
                     heard_new = h
                     heard_show = (h, time.time())
+                    wen_dao = i_frame + wenben_shichang(h)     # 这句话覆盖的帧范围
+                    wen_v = float(bm.cidian_xiaojia(h))
             if ok_face and feat is not None:
                 last_valid58 = feat
                 bs_zui = np.asarray(feat[:52], np.float32).copy()   # 面板展示"读到你的表情"用
@@ -609,6 +617,12 @@ def zhu():
                 rec["willing"].append(float(out["willing"]))
                 rec["feat87"].append(yuce.b87[-1].astype(np.float32))
                 rec["proxy58"].append(yuce.b58[-1].astype(np.float32))
+                # 矛盾分（创新点③）：说话方 25 维 + 声学 + ASR 文本效价
+                w3 = (np.array([1.0, wen_v, abs(wen_v)], np.float32)
+                      if i_frame <= wen_dao else np.zeros(3, np.float32))
+                mdc.tui(out["p25"], out["y4"], w3)
+                md_now = mdc.zuijin()
+                rec["conflict"].append(np.nan if md_now[0] is None else float(md_now[0]))
 
             # ---- 底部字幕：TCN 状态/ASR 文本 ->（本地模型生成台词；失败/未启用时用话术引擎兜底）----
             now = time.time()
@@ -717,7 +731,14 @@ def zhu():
                     d = jieguo["decision"]
                     col = {"只做安全确认": (255, 120, 120), "先短句试探": (255, 210, 90),
                            "可主动搭话": (130, 230, 130)}.get(d, (220, 220, 220))
+                    ms, mev = md_now
+                    if ms is None:
+                        mtxt, mcol = "矛盾分 —（本帧无文本）", (170, 170, 170)
+                    else:
+                        mtxt = "矛盾分 %.2f" % ms + (" · 假笑证据" if mev else "")
+                        mcol = (255, 170, 110) if ms >= 0.4 else (200, 220, 200)
                     tail = [("", (0, 0, 0)),
+                            (mtxt, mcol),
                             ("意愿分 %.3f" % jieguo["willing"], (255, 255, 255)),
                             ("建议: %s" % d, col),
                             (("（台词: %s 生成）" % taici.mingzi) if taici is not None
@@ -787,6 +808,7 @@ def zhu():
             npz_lu,
             state25=np.stack(rec["state25"]).astype(np.float32),
             willing=np.asarray(rec["willing"], np.float32),
+            conflict=np.asarray(rec["conflict"], np.float32),
             feat87=np.stack(rec["feat87"]).astype(np.float32),
             proxy58=np.stack(rec["proxy58"]).astype(np.float32),
             face_ok=np.asarray(rec["face_ok"], bool),
@@ -802,7 +824,9 @@ def zhu():
             m = seg.mean(0)
             wil = float(np.median(rec["willing"][max(0, t_idx - FPS // 2):t_idx + FPS // 2 + 1]))
             dj = str(yy.DANG_WEI[2 if wil >= yy.YUZHI_GAO else (1 if wil >= yy.YUZHI_DI else 0)])
-            zhen.append(zt.zhuangtai(i_frame if a.mode == "file" else t_idx, m, float("nan"), wil, dj,
+            cw = np.asarray(rec["conflict"][max(0, t_idx - FPS // 2):t_idx + FPS // 2 + 1], np.float32)
+            cf = float(np.nanmedian(cw)) if np.isfinite(cw).any() else float("nan")
+            zhen.append(zt.zhuangtai(i_frame if a.mode == "file" else t_idx, m, cf, wil, dj,
                                      evidence=[], clip=(a.video or "live")))
         zt.cunzhuangtai({"source": a.mode, "video": a.video, "n_frames": i_frame,
                          "fps": FPS, "states": zhen},

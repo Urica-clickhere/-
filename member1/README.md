@@ -8,7 +8,8 @@ A22 情感陪护数字人 · 成员一模块：由说话方的多模态行为（
 
 ```
 member1/
-├─ *.py                    # 29 个脚本（感知/模型/评测/演示）
+├─ *.py                    # 33 个脚本（感知/模型/评测/演示/协议网关）
+├─ tests/                  # 协议网关单测（14 项，python -m unittest discover -s tests）
 ├─ 成员一_运行报告.md       # 技术报告（指标、消融、现场演示、局限、复跑）
 ├─ requirements.txt
 ├─ .gitignore
@@ -63,6 +64,29 @@ python 实时演示.py --mode file --video 某段.mp4 --audio 某段.wav --no_sh
   - 夸我、你是谁、讲个故事/笑话、唱首歌、现在几点、说句话 → 专用回应；“你再说一遍”→ 重说上一条；其余自然接话、不复读。
 - 可选 `--llm`：本地 Qwen 改写台词，校验不过回退原句（默认规则话术）。
 
+### 联调服务（协议 v1.1：成员五 → 成员一 → 成员三）
+
+按《A22五人通用对接协议-v1.1修订版》实现，默认端口 **8780**：
+
+```bash
+python run_perception.py --no-browser                # 协议启动命令（等价 python perception_gateway.py）
+python -m unittest discover -s tests                 # 网关单测（14 项，无需其他成员在场）
+python 采样率对比.py --data-dir <官方data目录>        # 步骤0.5：16k 重采样 vs 44.1k 原样精度对比
+```
+
+| 接口 | 说明 |
+|---|---|
+| `WS /ws/perception?session_id=` | 成员五音频：start JSON + 640B PCM16 帧（16k/20ms），逐帧 ack；非法会话 1008 / 非法文本 1003 |
+| `POST /perception/frames` | 成员五视频帧：JPEG base64，最长边 ≤640、解码后 ≤1MiB（超限 413，字段不符 422） |
+| `POST /api/dialogue-text` | 成员二 DialogueEvent：全字段校验，`event_id` 幂等（重复返回 `duplicate:true`），protected 必须 `text=null` |
+| `GET /health` `GET /api/config` `GET /api/state` `GET /api/sessions` | 探活 / 配置 / 最近状态 / 会话简报 |
+
+- 出：每 **500ms** 向成员三 POST `PerceptionState`（18 字段，`schema_version "1.0"`）；重试 1 次、失败不阻塞感知；未就绪 `ready=false` 给安全默认值。
+- 成员三地址用环境变量 `A22_M3_PERCEPTION_URL` 配置；跨机器联调加 `--host 0.0.0.0`（默认 127.0.0.1）。
+- 内部把 16kHz/20ms 拼 40ms 重采样到 44.1kHz（与训练同口径）；步骤 0.5 实测 valence 差 0.037 / arousal 差 0.008 / 三档一致，16k 旁路精度合格（`输出/采样率对比.json`）。
+- 隐私：不落原始音视频；识别文本即用即弃，状态包与日志不含原文。
+- 单测证据见 `输出/网关测试日志.txt`；接口与映射细节见报告第十五节。旧版自拟接口服务已移入 `输出/旧版备份/`。
+
 ### 官方指标复现（需要 `A22_DATA_DIR`）
 
 ```bash
@@ -99,7 +123,8 @@ python 识别评测.py --manifest 输出/asr测试集/manifest.jsonl --model whi
 - 官方指标：`输出/官方指标_主结果.json`、`官方指标_v1.5_中间_留档.json`、`官方指标_v2_留档.json`（及 `.log`）
 - 基线/消融：`输出/对比基线.json`、`消融_A_风格基座.json`、`消融_B_风格+同步.json`、`实验5_最优.json`
 - 示例与证据：`输出/状态示例_*.json`、`状态时间线_*.npz`、`预测候选_*.npy`、`评测样本表.csv`、`*摘要.json`、`*日志.txt`
-- 现场演示：`输出/实时记录/示例_文件模式.{json,npz,_面板.png}`
+- 现场演示：`输出/实时记录/示例_文件模式.{json,npz,_面板.png}`、`回归_文件模式.{json,npz}`、`回归_面板.png`
+- 联调证据：`输出/网关测试日志.txt`（14 项单测）、`输出/采样率对比.json`（步骤0.5）
 - ASR 自测：`输出/asr测试集/`（TTS 合成音频 + manifest + 评测结果）
 
 **未上传（体积大或可重建）**：`输出/prediction_emotion.npy`（777 MB，用 `生成评测文件.py` 重生成）、
@@ -113,4 +138,18 @@ python 识别评测.py --manifest 输出/asr测试集/manifest.jsonl --model whi
 | 模型与状态 | `状态预测模型.py` `状态输出.py` `矛盾检测.py` `意愿判断.py` |
 | 生成与评测 | `生成评测文件.py` `官方指标自评.py` `运行全部.py` `快速评测.py` `对比基线.py` `诊断基准.py` `诊断2.py` `调优候选.py` `实验1~5.py` |
 | 现场演示 | `代理校准.py` `实时演示.py` `话术引擎.py` `台词模型.py` |
+| 联调服务（协议 v1.1） | `流式感知.py` `perception_gateway.py` `run_perception.py` `采样率对比.py` `tests/test_perception_gateway.py` |
 | 语音识别 | `语音识别服务.py` `识别评测.py` |
+
+## 开源组件与许可
+
+赛题未禁止使用开源组件；按大赛手册要求，此处标明本模块用到的开源部分，其余逻辑均为本模块自研：
+
+| 开源组件 | 用在哪 | 许可 |
+|---|---|---|
+| faster-whisper / Whisper small 权重 | ASR 子任务与现场演示语音识别（`语音识别服务.py`、`实时演示.py`） | MIT |
+| MediaPipe FaceLandmarker（`缓存/mediapipe/face_landmarker.task`） | 现场演示人脸 52 blendshape + 头部姿态 | Apache-2.0 |
+| Qwen2-0.5B-Instruct（仅 `--llm` 可选，默认关闭） | 台词改写试验（`台词模型.py`），不改写时用规则话术 | Apache-2.0 |
+| PyTorch、NumPy、SciPy、OpenCV、Pillow、sounddevice、av、transformers、jieba、numba | 训练、推理、演示基础库 | BSD / Apache-2.0 / MIT 等（以各自 LICENSE 为准） |
+
+自研部分：87 维特征编码与缓存（`数据缓存.py`、`三路编码.py`）、TCN 状态预测（`状态预测模型.py`）、v3 个人风格基座生成（`生成评测文件.py`）、矛盾检测（`矛盾检测.py`）、意愿判断（`意愿判断.py`）、代理校准（`代理校准.py`）、话术引擎（`话术引擎.py`）、ASR HTTP 服务封装与评测脚本。
