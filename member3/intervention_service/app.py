@@ -261,7 +261,7 @@ async def _read_json(request: Request, model: type[BaseModel]) -> BaseModel:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings.from_env()
     store = StateStore(settings.data_dir)
-    client = httpx.AsyncClient(follow_redirects=False)
+    client = httpx.AsyncClient(trust_env=False, follow_redirects=False)
     forwarder = Forwarder(
         client,
         voice_url=settings.voice_url,
