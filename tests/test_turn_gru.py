@@ -28,6 +28,7 @@ class ASR:
         return "今天想去公园"
 
 
+@patch.dict("os.environ", {"A22_M1_DIALOGUE_URL": "", "A22_M3_DIALOGUE_URL": ""})
 class TestTurnGRU(unittest.TestCase):
     def test_frozen_ensemble_and_guard(self):
         policy = TurnPolicy()
