@@ -30,7 +30,7 @@ INTENT_EXPRESSION: dict[str, str] = {
 }
 EMOTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Smile.exp3.json", ("高兴", "开心", "好消息", "快乐", "不错")),
-    ("Sad.exp3.json", ("难过", "孤单", "孤独", "想家人", "惦记", "牵挂", "想念", "孩子")),
+    ("Sad.exp3.json", ("难过", "孤单", "孤独", "想家人", "惦记", "牵挂")),
     ("Surprised.exp3.json", ("惊讶", "没想到", "突然", "居然")),
     ("Blushing.exp3.json", ("谢谢", "害羞", "不好意思")),
 )
@@ -117,8 +117,12 @@ def _pick_live2d_expression(
 
 
 def _speakable(intent: str | None, risk: Any) -> bool:
-    """与成员四 receiver.js canSpeak 一致：隐私/等待/有风险不朗读。"""
-    guarded = intent in ("privacy", "wait") or bool(risk)
+    """与成员四 receiver.js canSpeak 一致：risk 必须是数组，隐私/等待/有风险不朗读。"""
+    guarded = (
+        intent in ("privacy", "wait")
+        or not isinstance(risk, (list, tuple))
+        or bool(risk)
+    )
     return not guarded
 
 
@@ -135,6 +139,7 @@ def build_drive_script(
 ) -> dict[str, Any]:
     """生成完整驱动脚本：抽象表情 + Live2D 表情文件 + 口型时间轴 + 动作 + 朗读门禁。"""
     expression = _pick_expression(assessment, reply_text)
+    normalized_risk = list(risk) if isinstance(risk, (list, tuple)) else ([risk] if risk else [])
     script: dict[str, Any] = {
         "expression": expression,
         "live2d_expression": _pick_live2d_expression(assessment, reply_text, intent, expression),
@@ -142,9 +147,9 @@ def build_drive_script(
         "gesture": _pick_gesture(assessment, action),
         "duration_ms": int(audio_duration_ms),
         "reply_chars": len(reply_text),
-        "speakable": _speakable(intent, risk),
+        "speakable": _speakable(intent, normalized_risk),
         "intent": intent,
-        "risk": list(risk) if isinstance(risk, (list, tuple)) else ([risk] if risk else []),
+        "risk": normalized_risk,
         "source": source,
     }
     if mouth_open_envelope is not None:

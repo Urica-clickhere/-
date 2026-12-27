@@ -1,4 +1,4 @@
-# 小禾 · 成员三「干预决策与数字人驱动」v0.2.0
+# 小禾 · 成员三「干预决策与数字人驱动」v0.3.0（协议 v1.1）
 
 > 仓库位置：独立目录 `member3/`，与成员二 `voice_security/`、成员五 `capture_service/` 隔离；本模块不修改其他成员的文件。
 
@@ -14,6 +14,7 @@
 | 数字人行为驱动 | 同时输出抽象表情与成员四 Live2D 表情文件名（`Normal/Smile/Sad/Surprised/Blushing.exp3.json`）、口型时间轴、动作与 `speakable` 朗读门禁 |
 | TTS 音画同步 | 调用成员二 `/speak` 取 WAV，解析精确时长生成口型时间轴与 `ParamMouthOpenY` 音量包络；不可用时按字数估算时长降级 |
 | 评估闭环 | 接收成员五家属反馈回调（含重试事件），本地持久化，统计告知送达与反馈，形成可追溯闭环 |
+| v1.1 事件汇合 | 新增 `POST /api/dialogue-events`（成员二 `DialogueEvent`）与 `POST /api/perception/state`（成员一 `PerceptionState`），双路取最新状态与文本重算，两层去重 + 1 秒去抖 + 告知幂等重试 |
 
 ## 快速开始（Windows）
 
@@ -62,10 +63,12 @@ $env:A22_FEEDBACK_CALLBACK_URL = "http://127.0.0.1:8781/api/family-feedback"
 
 | 对接方 | 输入 / 输出 |
 | --- | --- |
-| 成员一 `状态输出.py` | 接收 `state`（valence/arousal/expr）、`conflict.score`、`willingness.score/level`、`decision` 三档，整包放 `perception` 或分字段传入 |
-| 成员二 `voice_security/api.py` | 接收 `/dialogue` 的 `intent`（listen/family/joy/wait/privacy）与 `risk` 列表；`/speak` 仅朗读该服务最近生成的回复 |
-| 成员四 `task4-digital-human/receiver` | 输出 `live2d_expression`（与 `config.js` 对齐）、`speakable`（与 `receiver.js` `canSpeak` 一致）、`visemes`、`mouth_open_envelope` |
-| 成员五 `capture_service` | 告知 POST `/family-notices` 对齐 `NoticeIn`；接收 `event=family_feedback` 回调（含重试），按 `feedback_id` 幂等 |
+| 成员一 `perception_gateway.py`（v1.1） | `POST /api/perception/state` 接收完整 `PerceptionState`（`schema_version=1.0`、`event_id`、`window_id`、`ready`、15 个 AU、8 个表情概率、`conflict`、`willingness`）；`ready=false` 忽略状态、不得触发告知；既有 `/api/intervene` 的 `perception` 契约保留兼容 |
+| 成员二 `voice_security/api.py` | `POST /api/dialogue-events` 接收 `DialogueEvent`（`event_id`、`session_id`、`turn_id`、`text`、`intent`、`risk`、`privacy_level`）；`privacy_level=protected` 时 `text=null`，原文不入评估或告知；`/speak` 仅朗读该服务最近生成的回复 |
+| 成员四 `task4-digital-human/receiver` | 输出 `live2d_expression`（与 `config.js` 对齐，含一致性测试）、`speakable`（与 `receiver.js` `canSpeak` 一致）、`visemes`、`mouth_open_envelope`；v1.1 不启用 AvatarDrive |
+| 成员五 `capture_service` | 告知 POST `/family-notices` 对齐 `NoticeIn`（失败重试 3 次、同一 `notice_id`）；接收 `event=family_feedback` 回调（含重试），按 `feedback_id` 幂等 |
+
+v1.1 新增内部接口统一错误结构：`{"ok": false, "error": {"code": "...", "message": "...", "retryable": false}}`；重复 `event_id` / `window_id` 返回 `200 {"ok": true, "duplicate": true}`。`/health` 保留既有字段并增加 `schema_version`、`ready`、`dependencies`、`integration`。
 
 完整环境变量见 [方案文档第 5 节](docs/成员三-实现方案.md)。
 
@@ -75,7 +78,7 @@ $env:A22_FEEDBACK_CALLBACK_URL = "http://127.0.0.1:8781/api/family-feedback"
 .\.venv\Scripts\python.exe -B -X utf8 -m unittest discover -s tests -v
 ```
 
-共 35 项测试，覆盖：孤独感知各场景与矛盾检测、成员一状态契约融合、成员一意愿三档抑制、决策与冷却、告知 payload 契约与幂等、成员四 Live2D 表情与朗读门禁、WAV 时长与音量包络、完整闭环与反馈幂等、参数校验。
+共 49 项测试，覆盖：既有 35 项（孤独感知、决策冷却、告知契约、驱动同步、闭环反馈）＋ v1.1 新增 14 项（双接收接口 422/统一错误结构、event_id/window_id 双层去重、1 秒去抖、文本/状态到达顺序、ready=false、隐私轮、告知幂等与重试、成员四 `config.js` / `canSpeak` 真相源一致性）。
 
 ## 数据与隐私边界
 

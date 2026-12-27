@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import re
 import struct
 import tempfile
 import unittest
@@ -11,7 +12,12 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from intervention_service.app import create_app
-from intervention_service.avatar import build_drive_script
+from intervention_service.avatar import (
+    EMOTION_RULES,
+    INTENT_EXPRESSION,
+    _speakable,
+    build_drive_script,
+)
 from intervention_service.config import Settings
 from intervention_service.decision import decide
 from intervention_service.lipsync import wav_mouth_envelope
@@ -109,6 +115,46 @@ class Member4ContractTest(unittest.TestCase):
         self.assertEqual(len(envelope), 8)
         self.assertAlmostEqual(max(envelope), 1.0, places=3)
         self.assertLess(envelope[0], envelope[-1])
+
+
+class Member4TruthSourceTest(unittest.TestCase):
+    """协议 4.9 / 8.1 T9：成员四 config.js 与 receiver.js:canSpeak 是唯一真相源。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repo = Path(__file__).resolve().parents[2]
+        cls.config_js = (cls.repo / "task4-digital-human/receiver/config.js").read_text(encoding="utf-8")
+        cls.receiver_js = (cls.repo / "task4-digital-human/receiver/receiver.js").read_text(encoding="utf-8")
+
+    def test_emotion_rules_match_config_js(self):
+        start = self.config_js.index("EMOTION_RULES:")
+        end = self.config_js.index("INTENT_EXPRESSION:")
+        block = self.config_js[start:end]
+        expected = [
+            (m.group(1), re.findall(r'"([^"]+)"', m.group(2)))
+            for m in re.finditer(
+                r'\{\s*expression:\s*"([^"]+)",\s*keywords:\s*\[(.*?)\]\s*\}',
+                block,
+                re.S,
+            )
+        ]
+        self.assertEqual([(name, list(words)) for name, words in EMOTION_RULES], expected)
+
+    def test_intent_expression_match_config_js(self):
+        start = self.config_js.index("INTENT_EXPRESSION:")
+        block = self.config_js[start:]
+        expected = dict(re.findall(r'(\w+):\s*"([^"]+)"', block))
+        self.assertEqual(INTENT_EXPRESSION, expected)
+        self.assertNotIn("normal", INTENT_EXPRESSION)
+
+    def test_speakable_matches_receiver_can_speak(self):
+        for needle in ('data.intent === "privacy"', 'data.intent === "wait"', "data.risk.length > 0"):
+            self.assertIn(needle, self.receiver_js)
+        for intent in (None, "listen", "family", "joy", "wait", "privacy"):
+            for risk in ([], ["payment"], None):
+                guarded = intent == "privacy" or not isinstance(risk, list) or len(risk) > 0
+                wait = intent == "wait"
+                self.assertEqual(_speakable(intent, risk), not (guarded or wait))
 
 
 class IntegratedAppTest(unittest.TestCase):

@@ -5,6 +5,7 @@ import base64
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 import re
 from typing import Any, Literal
@@ -20,6 +21,7 @@ from .avatar import build_drive_script
 from .config import Settings
 from .decision import decide
 from .forward import Forwarder
+from .integration_state import IntegrationSettings, IntegrationState
 from .lipsync import InvalidWav, estimate_duration_ms, wav_duration_ms, wav_mouth_envelope
 from .loneliness import assess_loneliness
 from .notice import build_notice
@@ -28,6 +30,13 @@ from .store import StateStore
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 NO_STORE = {"Cache-Control": "no-store"}
 BODY_LIMIT = 32 * 1024
+SCHEMA_VERSION = "1.0"
+
+_ID_PATTERN = r"^[A-Za-z0-9_-]+$"
+_INTENT_VALUES = Literal["listen", "family", "joy", "wait", "privacy"]
+_RISK_VALUES = Literal["credential", "identity", "payment", "number", "year"]
+_FACE_MOOD_VALUES = Literal["sad", "low", "flat", "neutral_low", "neutral", "happy", "unknown"]
+_POSTURE_VALUES = Literal["head_down", "slumped", "averted", "upright", "unknown"]
 
 
 class PerceptionIn(BaseModel):
@@ -90,6 +99,149 @@ class FeedbackIn(BaseModel):
         return value.isoformat()
 
 
+class DialogueEventIn(BaseModel):
+    """v1.1 新增：成员二 → 成员三 DialogueEvent（协议 4.5，独立于 PerceptionIn）。"""
+
+    model_config = ConfigDict(extra="allow", str_strip_whitespace=True)
+
+    schema_version: Literal["1.0"]
+    event_id: str = Field(min_length=1, max_length=96)
+    session_id: str = Field(min_length=1, max_length=64, pattern=_ID_PATTERN)
+    turn_id: str = Field(min_length=1, max_length=80)
+    text: str | None = Field(default=None, max_length=2000)
+    start_ms: int | None = Field(default=None, ge=0)
+    end_ms: int | None = Field(default=None, ge=0)
+    words: list[dict[str, Any]] = Field(default_factory=list)
+    text_valence: float | None = Field(default=None, ge=-1.0, le=1.0)
+    text_intensity: float | None = Field(default=None, ge=0.0, le=1.0)
+    intent: _INTENT_VALUES
+    risk: list[_RISK_VALUES] = Field(default_factory=list)
+    privacy_level: Literal["normal", "protected"]
+    reply: str | None = Field(default=None, max_length=2000)
+    is_final: bool = True
+    timestamp: str
+
+    @field_validator("timestamp")
+    @classmethod
+    def _timestamp_utc(cls, value: str) -> str:
+        try:
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("invalid ISO8601 timestamp") from None
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.astimezone(timezone.utc).isoformat()
+
+
+class PerceptionVoiceIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    speech_rate_wpm: float | None = Field(default=None, ge=0.0, le=1000.0)
+    pause_ratio: float | None = Field(default=None, ge=0.0, le=1.0)
+    energy: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class PerceptionInnerStateIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    au: dict[str, float] = Field(default_factory=dict)
+    valence: float = Field(ge=-1.0, le=1.0)
+    arousal: float = Field(ge=-1.0, le=1.0)
+    expr: dict[str, float] = Field(default_factory=dict)
+
+
+class PerceptionConflictIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
+    evidence: list[str] = Field(default_factory=list)
+
+
+class PerceptionWillingnessIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    score: float = Field(ge=0.0, le=1.0)
+    level: Literal["low", "medium", "high"]
+
+
+class PerceptionStateIn(BaseModel):
+    """v1.1 新增：成员一 → 成员三 PerceptionState（协议 4.6，与 PerceptionIn 并存）。"""
+
+    model_config = ConfigDict(extra="allow", str_strip_whitespace=True)
+
+    schema_version: Literal["1.0"]
+    source: Literal["member1"]
+    event_id: str = Field(min_length=1, max_length=96)
+    session_id: str = Field(min_length=1, max_length=64, pattern=_ID_PATTERN)
+    turn_id: str | None = Field(default=None, min_length=1, max_length=80)
+    window_id: str = Field(min_length=1, max_length=96)
+    ready: bool
+    t_ms: int = Field(ge=0)
+    face_present: bool | None
+    face_mood: _FACE_MOOD_VALUES
+    posture: _POSTURE_VALUES
+    voice: PerceptionVoiceIn
+    state: PerceptionInnerStateIn
+    conflict: PerceptionConflictIn
+    willingness: PerceptionWillingnessIn
+    decision: str = Field(max_length=64)
+    confidence: float = Field(ge=0.0, le=1.0)
+    timestamp: str
+
+    @field_validator("timestamp")
+    @classmethod
+    def _timestamp_utc(cls, value: str) -> str:
+        try:
+            moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("invalid ISO8601 timestamp") from None
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=timezone.utc)
+        return moment.astimezone(timezone.utc).isoformat()
+
+
+class _InternalError(Exception):
+    """v1.1 新增内部接口的统一错误（协议 2.3 附录 B）。"""
+
+    def __init__(self, status: int, code: str, message: str, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+
+
+def _internal_error_response(exc: _InternalError) -> JSONResponse:
+    return JSONResponse(
+        {"ok": False, "error": {"code": exc.code, "message": exc.message, "retryable": exc.retryable}},
+        status_code=exc.status,
+        headers=NO_STORE,
+    )
+
+
+async def _read_internal_json(request: Request, model: type[BaseModel]) -> BaseModel:
+    """v1.1 新增内部接口的严格读取：400/413/422 均返回统一错误结构，不含用户原文。"""
+    buf = bytearray()
+    async for chunk in request.stream():
+        if len(buf) + len(chunk) > BODY_LIMIT:
+            raise _InternalError(413, "payload_too_large", "request body too large")
+        buf.extend(chunk)
+    try:
+        raw = json.loads(bytes(buf))
+    except (ValueError, UnicodeDecodeError):
+        raise _InternalError(400, "bad_request", "invalid JSON") from None
+    if not isinstance(raw, dict):
+        raise _InternalError(422, "invalid_schema", "body must be a JSON object")
+    if raw.get("schema_version") not in (None, SCHEMA_VERSION):
+        raise _InternalError(422, "unsupported_schema_version", "schema_version must be '1.0'")
+    try:
+        return model.model_validate(raw)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        loc = ".".join(str(part) for part in first.get("loc", ()))
+        raise _InternalError(422, "invalid_schema", f"field '{loc}': {first.get('msg', 'invalid')}") from None
+
+
 async def _read_json(request: Request, model: type[BaseModel]) -> BaseModel:
     buf = bytearray()
     async for chunk in request.stream():
@@ -115,6 +267,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         voice_url=settings.voice_url,
         notice_url=settings.notice_url,
         timeout=settings.http_timeout,
+    )
+    integration = IntegrationState(
+        store,
+        forwarder,
+        thresholds=settings.thresholds,
+        options=IntegrationSettings(
+            notice_threshold=settings.notice_threshold,
+            cooldown_seconds=settings.cooldown_seconds,
+            proactive_speak_threshold=settings.proactive_speak_threshold,
+        ),
     )
 
     @asynccontextmanager
@@ -145,7 +307,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "proactive_speak_threshold": settings.proactive_speak_threshold,
                 "notice_threshold": settings.notice_threshold,
                 "cooldown_seconds": settings.cooldown_seconds,
+                "schema_version": SCHEMA_VERSION,
                 "perception_contract": "member1/状态输出.py",
+                "v11_contract": "A22五人通用对接协议-v1.1",
                 "avatar_contract": "task4-digital-human/receiver/config.js",
                 "thresholds": asdict(settings.thresholds),
             },
@@ -159,9 +323,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "app": APP_ID,
                 "version": __version__,
+                "schema_version": SCHEMA_VERSION,
+                "ready": True,
                 "notices": stats["notices"]["total"],
                 "feedback": stats["feedback"]["total"],
                 "loop_closed": stats["loop_closed"],
+                "dependencies": {
+                    "member2": {"reachable": forwarder.last_voice_ok},
+                    "member5": {"reachable": forwarder.last_notice_ok},
+                },
+                "integration": integration.stats(),
             },
             headers=NO_STORE,
         )
@@ -324,6 +495,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=201 if created else 200,
             headers=NO_STORE,
         )
+
+    @app.post("/api/dialogue-events")
+    async def api_dialogue_events(request: Request):
+        """v1.1 新增：接收成员二 DialogueEvent（协议 4.5，独立模型与幂等）。"""
+        try:
+            item = await _read_internal_json(request, DialogueEventIn)
+        except _InternalError as exc:
+            return _internal_error_response(exc)
+        duplicate, evaluation = await integration.accept_dialogue_event(item.model_dump())
+        body: dict[str, Any] = {"ok": True, "duplicate": duplicate}
+        if not duplicate and evaluation is not None:
+            body["evaluation"] = evaluation
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.post("/api/perception/state")
+    async def api_perception_state(request: Request):
+        """v1.1 新增：接收成员一 PerceptionState（协议 4.6，独立模型与双层去重）。"""
+        try:
+            item = await _read_internal_json(request, PerceptionStateIn)
+        except _InternalError as exc:
+            return _internal_error_response(exc)
+        duplicate, evaluation = await integration.accept_perception_state(item.model_dump())
+        body: dict[str, Any] = {"ok": True, "duplicate": duplicate}
+        if not duplicate and evaluation is not None:
+            body["evaluation"] = evaluation
+        return JSONResponse(body, headers=NO_STORE)
 
     @app.get("/api/notices")
     async def api_notices():
