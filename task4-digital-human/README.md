@@ -60,8 +60,16 @@ runtime/
 
 ## 独立模拟页
 
-在仓库根目录运行 `python task4-digital-human/mock_teammate.py 8766`，访问 [模拟场景页](http://127.0.0.1:8766/)。这里的场景按钮发送模拟指令，只用来调试接收端。该页面通过原有 CDN 加载渲染库。放入 `audio/` 下的 listen、family、joy、wait、privacy 和 fallback 同名 WAV 后可测试示例音频。缺少示例音时仍可测试文字和不朗读规则。「推主动陪护（成员三 drive）」按钮推送 `event: "proactive"`，带成员三同结构的 `drive`（`Sad.exp3.json`、20 桶 `mouth_open_envelope`、`duration_ms`）；放入 `audio/family.wav` 时随事件附带 `audio_wav_base64`，缺该文件时仍会用回退包络驱动口型并显示文字。
+在仓库根目录运行 `python task4-digital-human/mock_teammate.py 8766`，访问 [模拟场景页](http://127.0.0.1:8766/)。这里的场景按钮发送模拟指令，只用来调试接收端。渲染库优先从本机 `/runtime/vendor/` 加载（无外网也能演示），缺失时自动回退 CDN。放入 `audio/` 下的 listen、family、joy、wait、privacy 和 fallback 同名 WAV 后可测试示例音频。缺少示例音时仍可测试文字和不朗读规则。「推主动陪护（成员三 drive）」按钮推送 `event: "proactive"`，带成员三同结构的 `drive`（`Sad.exp3.json`、20 桶 `mouth_open_envelope`、`duration_ms`）；放入 `audio/family.wav` 时随事件附带 `audio_wav_base64`，缺该文件时仍会用回退包络驱动口型并显示文字。
 
 ## 复测
 
 在 `member5` 目录中运行 `python -m unittest discover -s tests`。已安装 Playwright 和 Chrome 时再运行 `python -m tests.check_live`。后者使用模拟麦克风和本机语音桩，检查超过两秒的播放、手动停止、等待、隐私、风险、取音错误、解码错误及切换会话。
+
+## 已知局限与答辩注意
+
+- **表情库只有 5 个**（`Normal`/`Smile`/`Sad`/`Surprised`/`Blushing`），`EMOTION_RULES` 关键词有限，「担心、害怕、生气、焦虑」等未覆盖时会落到 `Normal`；要补关键词需同步成员三 `avatar.py` 副本，`selfcheck.py` 会校验一致性。
+- **口型是 20 桶线性插值**：按 `audio.currentTime / audio.duration` 驱动，`duration` 无效时退回 `duration_ms`；WAV 实际时长与 `duration_ms` 偏差较大时口型会略有提前/滞后。无包络时退回 Web Audio RMS，音量小则口型不明显。
+- **`runtime/` 不进 Git**：新克隆的仓库直接打开 `/live` 或 8766 是笑脸，需按上文「形象和素材」放入模型与 `vendor/` 三个库；`python receiver/selfcheck.py` 会提示缺哪些文件。
+- **行为回归需人工**：本机没有 Node 时只能跑 `selfcheck.py`（静态契约断言，不执行 JS），`drive` 消费的 5 项行为（表情 / 包络 / 回退 / 门禁 / 主动陪护）请在 8766 页面点按钮验证。
+- **主动陪护的真实链路**：任务四只消费 `event: "proactive"`；若真实 `/live` 收不到主动陪护，先确认成员五是否已合入上游 `POST /api/proactive` 与入队改动，任务四这侧不需要再改。

@@ -96,4 +96,34 @@ if errors:
     sys.exit(1)
 
 print("OK: intent 闭集 5 项、无 normal、Promise 与 422 resolve、drive 消费与 proactive 契约通过；表情副本一致性=%s" % synced)
+
+# 7. 本机环境检查（只提示，不影响退出码）：缺模型/渲染库时 /live 与 8766 会退成笑脸
+runtime = DIR.parent / "runtime"
+vendor = runtime / "vendor"
+need_model = runtime / "izumi_illust.model3.json"
+need_vendor = ["live2dcubismcore.min.js", "pixi.min.js", "cubism4.min.js"]
+missing = []
+if not need_model.is_file():
+    missing.append("runtime/izumi_illust.model3.json")
+for name in need_vendor:
+    if not (vendor / name).is_file():
+        missing.append("runtime/vendor/" + name)
+
+print("本机环境：")
+if missing:
+    print("  [缺] " + "；".join(missing))
+    print("       缺模型或缺渲染库时，/live 与 8766 页面会显示笑脸或加载失败，请按 README「形象和素材」放入 runtime/。")
+else:
+    print("  [ok] 泉模型与三个渲染库齐全（/live 与 8766 可正常显示泉）")
+
+try:
+    import importlib.util
+    deps = [n for n in ("fastapi", "uvicorn") if importlib.util.find_spec(n) is None]
+    if deps:
+        print("  [缺] Python 依赖 " + "、".join(deps) + "（8766 模拟服务需要，pip install fastapi uvicorn）")
+    else:
+        print("  [ok] fastapi、uvicorn 已安装（8766 模拟服务可启动）")
+except Exception:
+    pass
+
 print("提示：行为级回归（表情/包络/回退/门禁/主动陪护）请打开 8766 页面点三个按钮验证。")
