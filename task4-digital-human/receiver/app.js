@@ -305,6 +305,8 @@ window.A22Receiver.onReply = async (payload, signal) => {
   if (replyTextEl) replyTextEl.textContent = payload.text || "";
   if (metaEl) {
     const bits = [
+      "session=" + (payload.session_id || "-"),
+      "turn=" + (payload.turn_id || "-"),
       "intent=" + (payload.intent || "-"),
       "risk=" + JSON.stringify(payload.risk || []),
       "source=" + (payload.source || "-"),

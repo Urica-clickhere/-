@@ -99,7 +99,7 @@ const Receiver = {
   },
 
   async presentReply(data, signal) {
-    if (signal.aborted) return;
+    if (signal?.aborted) return;
     this._status("正在准备回复…", "ready");
     await this._onReplyData(data, signal);
   },
@@ -107,6 +107,8 @@ const Receiver = {
   async _onReplyData(data, signal) {
     const expression = this.chooseExpression(data);
     const payload = {
+      session_id: data.session_id || cfg.SESSION_ID,
+      turn_id: data.turn_id || null,
       text: data.reply,
       intent: data.intent,
       risk: data.risk,
@@ -120,7 +122,7 @@ const Receiver = {
       try {
         payload.audioUrl = await this.fetchSpeech(data.reply, signal);
       } catch (error) {
-        if (signal?.aborted) throw error;
+        // 422/503/中断均不 rethrow，Promise 必须 resolve，交给成员五 resume
         this._status("音频获取失败，仅显示文字", "error");
       }
     } else {

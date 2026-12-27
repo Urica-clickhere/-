@@ -30,6 +30,14 @@
 - 播放结束、点击停止朗读、无需朗读或出现错误时，页面发送一次 `resume`。收到 `capture_resumed` 后才重新启用音轨。超过 90 秒仍未完成时会先中止取音或播放。切换会话或断开连接会取消旧轮次。
 - `/capture` 保留原有的自动恢复和手动恢复行为。只改模拟页面的 WS 地址无法接收另一条连接上的语音回复。
 
+## v1.1 契约对齐
+
+- 播放入口：`window.A22Receiver.presentReply(payload, signal)` 返回 Promise，仅在播放结束、用户停止、取音失败或中止后 resolve；支持 AbortSignal。`payload` 至少含 `session_id`、`turn_id`、`reply`、`intent`、`risk`、`source`。
+- 朗读门禁：`intent` 闭集 `{listen, family, joy, wait, privacy}`（不含 `normal`）；`privacy`、`wait` 或 `risk` 非空时不朗读，仅显示文字；`/speak` 返回 422/503 或中断时同样必须 resolve，不得阻塞成员五发送 `resume`。
+- 表情真相源：`task4-digital-human/receiver/config.js` 的 `INTENT_EXPRESSION`、`EMOTION_RULES` 与 `receiver.js:canSpeak` 为唯一真相源；成员三 `avatar.py` 是副本，须由契约测试断言一致。
+- 静态自检：`node task4-digital-human/receiver/contract_check.js`，检查 intent 闭集、无 `normal` 与播放 Promise 契约。
+- 成员四无独立服务、无 `/health`，不采集音视频、不直连成员二；v1.1 不启用 AvatarDrive。
+
 ## 形象和素材
 
 没有 Live2D 素材时使用小禾的笑脸，口型随朗读音量变化。真实对话页从本机加载脚本。可把已有授权的模型及其相对路径依赖放入 `task4-digital-human/runtime/`，并按下列路径放置本机渲染库。该目录会作为静态资源提供，勿放入无关文件。
