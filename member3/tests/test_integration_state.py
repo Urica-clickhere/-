@@ -251,6 +251,46 @@ class IntegrationStateBusinessTest(unittest.TestCase):
         self.assertFalse(evaluation["decision"]["notify_family"])
         self.assertEqual(len(self.forwarder.sent), 3)
 
+    def test_v11_assessment_uses_only_text_voice_vision(self):
+        """协议 4.6 固定消费方式：state/conflict/willingness 不参与本路径打分。"""
+        results = []
+        for tag, inner in (
+            ("negative", {"au": {"AU01": 0.9}, "valence": -0.95, "arousal": -0.9, "expr": {"Sad": 0.99}}),
+            ("positive", {"au": {}, "valence": 0.95, "arousal": 0.9, "expr": {"Happy": 0.99}}),
+        ):
+            with tempfile.TemporaryDirectory() as directory:
+                integration = IntegrationState(
+                    StateStore(Path(directory) / "state"),
+                    FakeForwarder(),
+                    options=self.options,
+                    clock=lambda: 0.0,
+                )
+                self._run(integration.accept_dialogue_event(dialogue_event(event_id=f"ev-d-{tag}")))
+                _, evaluation = self._run(
+                    integration.accept_perception_state(
+                        perception_state(
+                            event_id=f"ev-p-{tag}",
+                            window_id=f"sess-001:w-{tag}",
+                            state=inner,
+                            conflict=(
+                                {"score": 0.99, "evidence": ["au06_low_au12_high"]}
+                                if tag == "negative"
+                                else {"score": None, "evidence": []}
+                            ),
+                            willingness=(
+                                {"score": 0.0, "level": "low"}
+                                if tag == "negative"
+                                else {"score": 1.0, "level": "high"}
+                            ),
+                        )
+                    )
+                )
+                results.append(evaluation["assessment"])
+        self.assertEqual(results[0]["score"], results[1]["score"])
+        self.assertEqual(results[0]["level"], results[1]["level"])
+        self.assertEqual(results[0]["evidence"], results[1]["evidence"])
+        self.assertNotIn("成员一", "".join(results[0]["evidence"]))
+
 
 class V11HttpContractTest(unittest.TestCase):
     def setUp(self):

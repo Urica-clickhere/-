@@ -186,14 +186,12 @@ class IntegrationState:
             else {}
         )
         text = "" if protected or dialogue is None else str(dialogue.get("text") or "")
-        # 成员一的 decision 仅作提示，不覆盖成员三自己的决策；但情绪/矛盾/意愿分参与评估。
+        # 协议 4.6 固定消费方式：仅以 text/voice/vision 评估；state/conflict/willingness/decision
+        # 不参与本路径打分，也不覆盖成员三自己的决策（既有 /api/intervene 仍保留模型融合）。
         assessment = assess_loneliness(
             text,
             voice=voice,
             vision=vision,
-            state=state.get("state") if state else None,
-            conflict=state.get("conflict") if state else None,
-            willingness=state.get("willingness") if state else None,
             thresholds=self.thresholds,
         )
 
