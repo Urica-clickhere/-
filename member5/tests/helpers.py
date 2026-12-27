@@ -27,6 +27,10 @@ def make_settings(data_dir: Path, **overrides: Any) -> Settings:
         "resume_delay_ms": 100,
         "audio_report_frames": 50,
         "frame_max_bytes": 1024 * 1024,
+        # 单元测试默认关闭外部服务，需要时由具体用例显式传入；避免依赖本机 8780/8781 是否启动。
+        "perception_url": "",
+        "perception_ws_url": "",
+        "callback_url": "",
     }
     values.update(overrides)
     return Settings(**values)

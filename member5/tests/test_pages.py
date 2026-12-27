@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from capture_service import APP_ID, SCHEMA_VERSION, __version__
 from capture_service.app import create_app
+from capture_service.config import Settings
 from tests.helpers import make_settings, notice_payload, stub_http
 
 
@@ -92,6 +95,13 @@ class PageAndStatusTests(unittest.TestCase):
         self.assertEqual(health["notices"], 1)
         self.assertEqual(health["feedback"], 1)
         self.assertEqual(health["pending_callbacks"], 0)
+
+    def test_default_integration_urls(self):
+        with patch.dict(os.environ, {}, clear=True):
+            settings = Settings.from_env()
+        self.assertEqual(settings.perception_url, "http://127.0.0.1:8780/perception/frames")
+        self.assertEqual(settings.perception_ws_url, "ws://127.0.0.1:8780/ws/perception")
+        self.assertEqual(settings.callback_url, "http://127.0.0.1:8781/api/family-feedback")
 
 
 if __name__ == "__main__":

@@ -139,7 +139,8 @@ def _parse_model(model_cls: type[BaseModel], data: bytes) -> Any:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings if settings is not None else Settings.from_env()
     store = StateStore(settings.data_dir)
-    client = httpx.AsyncClient(follow_redirects=False)
+    # 本地转发/回调直连 127.0.0.1，不读取环境变量中的 HTTP(S)_PROXY。
+    client = httpx.AsyncClient(trust_env=False, follow_redirects=False)
     forwarder = Forwarder(
         client,
         perception_url=settings.perception_url,

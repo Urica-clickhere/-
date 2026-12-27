@@ -77,7 +77,13 @@ def run():
         return Response(data, media_type="audio/wav")
 
     with tempfile.TemporaryDirectory() as temp, serve(voice) as upstream, sync_playwright() as p:
-        settings = Settings(voice_ws_url=f"ws://{upstream}/ws/voice", data_dir=Path(temp))
+        settings = Settings(
+            voice_ws_url=f"ws://{upstream}/ws/voice",
+            data_dir=Path(temp),
+            perception_url="",
+            perception_ws_url="",
+            callback_url="",
+        )
         with serve(create_app(settings)) as host:
             browser = p.chromium.launch(channel="chrome", args=[
                 "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",

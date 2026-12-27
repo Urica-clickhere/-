@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -281,6 +283,27 @@ class NoticeAndFeedbackTests(unittest.TestCase):
             stats = client.get("/api/feedback/stats").json()
             self.assertEqual(stats["callbacks"]["sent"], 1)
             self.assertEqual(stats["callbacks"]["failed"], 0)
+
+    def test_callback_ignores_environment_proxy(self):
+        proxy = "http://127.0.0.1:1"
+        env = {
+            "HTTP_PROXY": proxy,
+            "HTTPS_PROXY": proxy,
+            "ALL_PROXY": proxy,
+            "http_proxy": proxy,
+            "https_proxy": proxy,
+            "all_proxy": proxy,
+        }
+        with patch.dict(os.environ, env, clear=False):
+            with stub_http() as (url, calls, _):
+                client = self.make_client(callback_url=url)
+                self.create_notice(client, "n-proxy")
+                response = client.post(
+                    "/family-notices/n-proxy/feedback", json={"action": "helpful"}
+                )
+                self.assertEqual(response.status_code, 201, response.text)
+                self.assertEqual(response.json()["feedback"]["callback"]["status"], "sent")
+                self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":
