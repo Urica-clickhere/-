@@ -14,7 +14,7 @@
 | 数字人行为驱动 | 同时输出抽象表情与成员四 Live2D 表情文件名（`Normal/Smile/Sad/Surprised/Blushing.exp3.json`）、口型时间轴、动作与 `speakable` 朗读门禁 |
 | TTS 音画同步 | 调用成员二 `/speak` 取 WAV，解析精确时长生成口型时间轴与 `ParamMouthOpenY` 音量包络；不可用时按字数估算时长降级 |
 | 评估闭环 | 接收成员五家属反馈回调（含重试事件），本地持久化，统计告知送达与反馈，形成可追溯闭环 |
-| v1.1 事件汇合 | 新增 `POST /api/dialogue-events`（成员二 `DialogueEvent`）与 `POST /api/perception/state`（成员一 `PerceptionState`），双路取最新状态与文本按协议 4.6 固定映射 `assess_loneliness(text, voice, vision)` 重算，两层去重 + 1 秒去抖 + 告知幂等重试；既有 `/api/intervene` 仍保留成员一模型特征融合 |
+| v1.1 事件汇合 | 新增 `POST /api/dialogue-events`（成员二 `DialogueEvent`）与 `POST /api/perception/state`（成员一 `PerceptionState`），双路取最新状态与文本按协议 4.6 固定映射 `assess_loneliness(text, voice, vision)` 重算，两层去重 + 1 秒去抖 + 告知幂等重试；`ready=false` 立即清除该会话旧状态且不评估，状态受有效期与轮次/到达时间窗约束；既有 `/api/intervene` 仍保留成员一模型特征融合 |
 
 ## 快速开始（Windows）
 
@@ -78,7 +78,7 @@ v1.1 新增内部接口统一错误结构：`{"ok": false, "error": {"code": "..
 .\.venv\Scripts\python.exe -B -X utf8 -m unittest discover -s tests -v
 ```
 
-共 49 项测试，覆盖：既有 35 项（孤独感知、决策冷却、告知契约、驱动同步、闭环反馈）＋ v1.1 新增 14 项（双接收接口 422/统一错误结构、event_id/window_id 双层去重、1 秒去抖、文本/状态到达顺序、ready=false、隐私轮、告知幂等与重试、成员四 `config.js` / `canSpeak` 真相源一致性）。
+共 54 项测试，覆盖：既有 35 项（孤独感知、决策冷却、告知契约、驱动同步、闭环反馈）＋ v1.1 新增 19 项（双接收接口 422/统一错误结构、event_id/window_id 双层去重、1 秒去抖、文本/状态到达顺序、ready=false 清除旧状态、状态有效期与轮次/时间窗匹配、隐私轮、告知幂等与重试、成员四 `config.js` / `canSpeak` 真相源一致性）。
 
 ## 数据与隐私边界
 

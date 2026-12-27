@@ -6,7 +6,9 @@
   「最新状态 + 当前文本」重算，同一触发键 1 秒内只评估一次（去抖）；
 - 字段映射固定：voice = state.voice；vision = {face_present, face_mood, posture}；
   text = dialogue.text if privacy_level == "normal" else ""；
-- ready=false 不吃状态、不得触发告知；protected 轮次不得把原文入评估或告知；
+- ready=false 立即清除该会话缓存状态且不评估，不得沿用旧窗口触发告知；
+- 缓存状态受有效期与轮次/到达时间窗约束，过期或错轮状态不得参与评估；
+- protected 轮次不得把原文入评估或告知；
 - 达到既有 notice_threshold 且冷却结束才生成告知，沿用 make_notice_id 幂等与重试 3 次。
 """
 from __future__ import annotations
@@ -36,6 +38,8 @@ class IntegrationSettings:
     cooldown_seconds: int = 1800
     proactive_speak_threshold: float = 0.55
     debounce_seconds: float = 1.0
+    state_ttl_seconds: float = 8.0
+    state_match_window_seconds: float = 8.0
     notice_retries: int = 3
     notice_retry_delay: float = 1.0
 
@@ -84,7 +88,9 @@ class IntegrationState:
         self._seen_windows = _BoundedIds()
         self._attempted_notices: set[str] = set()
         self._latest_text: dict[tuple[str, str], dict[str, Any]] = {}
-        self._latest_state: dict[str, dict[str, Any]] = {}
+        self._dialogue_received_at: dict[tuple[str, str], float] = {}
+        # session_id -> (received_at, state)；超过 state_ttl_seconds 或 ready=false 即清除。
+        self._latest_state: dict[str, tuple[float, dict[str, Any]]] = {}
         self._last_eval_key: tuple[str, str, str, str] | None = None
         self._last_eval_at: float = float("-inf")
         self._counters: dict[str, int] = {
@@ -114,11 +120,15 @@ class IntegrationState:
             self._seen_dialogue.add(event_id)
             session_id = str(event["session_id"])
             turn_id = str(event["turn_id"])
+            now = self.clock()
+            self._purge_expired_states_locked(now)
             self._latest_text[(session_id, turn_id)] = dict(event)
+            self._dialogue_received_at[(session_id, turn_id)] = now
             # 每个会话最多保留最近 8 轮文本，避免长会话无限增长。
             turns = [key for key in self._latest_text if key[0] == session_id]
             for stale in turns[:-8]:
                 self._latest_text.pop(stale, None)
+                self._dialogue_received_at.pop(stale, None)
             self._counters["dialogue_events"] += 1
             return False, await self._evaluate_locked(session_id, turn_id)
 
@@ -133,37 +143,70 @@ class IntegrationState:
             self._seen_windows.add(window_id)
             self._counters["perception_states"] += 1
 
+            now = self.clock()
+            self._purge_expired_states_locked(now)
             session_id = str(state["session_id"])
-            if state.get("ready"):
-                # 只保留同一 session_id 最新状态；即使 turn_id 为 null 也要缓存，
-                # 以便后续 DialogueEvent 到达时取到「最新状态 + 当前文本」重算。
-                self._latest_state[session_id] = dict(state)
-            # ready=false 时忽略状态，只走文本路径（若尚无文本则不评估）。
-            turn_id = state.get("turn_id") or self._latest_turn_id(session_id)
+            if not state.get("ready"):
+                # 感知失效：立即清除该会话旧状态且不评估，杜绝沿用旧窗口打分与告知。
+                self._latest_state.pop(session_id, None)
+                self._last_eval_key = None
+                return False, None
+            # 只保留同一 session_id 最新状态；即使 turn_id 为 null 也要缓存，
+            # 以便后续 DialogueEvent 到达时取到「最新状态 + 当前文本」重算。
+            self._latest_state[session_id] = (now, dict(state))
+            state_turn = state.get("turn_id")
+            latest_turn = self._latest_turn_id(session_id)
+            if state_turn and latest_turn and str(state_turn) != str(latest_turn):
+                # 状态属于其他轮次：只缓存，不得与当前轮文本配对或单独触发告知。
+                return False, None
+            turn_id = str(state_turn or latest_turn or "")
             if not turn_id:
                 return False, None
-            return False, await self._evaluate_locked(session_id, str(turn_id))
+            return False, await self._evaluate_locked(session_id, turn_id)
+
+    def _purge_expired_states_locked(self, now: float) -> None:
+        """清除超过有效期的缓存状态，避免旧窗口被后续轮次复用。"""
+        ttl = self.options.state_ttl_seconds
+        for session_id in list(self._latest_state):
+            received_at, _ = self._latest_state[session_id]
+            if now - received_at > ttl:
+                del self._latest_state[session_id]
 
     def _latest_turn_id(self, session_id: str) -> str | None:
         turns = [turn for (sid, turn) in self._latest_text if sid == session_id]
         if turns:
             return turns[-1]
-        state = self._latest_state.get(session_id)
-        if state and state.get("turn_id"):
-            return str(state["turn_id"])
+        cached = self._latest_state.get(session_id)
+        if cached and cached[1].get("turn_id"):
+            return str(cached[1]["turn_id"])
         return None
 
     async def _evaluate_locked(self, session_id: str, turn_id: str) -> dict[str, Any] | None:
-        """按 2.6 业务触发键重算；命中去抖或双输入皆无时返回 None。"""
+        """按 2.6 业务触发键重算；命中去抖、状态失效或双输入皆无时返回 None。"""
+        now = self.clock()
+        self._purge_expired_states_locked(now)
         dialogue = self._latest_text.get((session_id, turn_id))
-        state = self._latest_state.get(session_id)
+        cached = self._latest_state.get(session_id)
+        state = cached[1] if cached else None
+        if state is not None:
+            # 轮次与时间窗匹配：状态自带 turn_id 时只能用于同轮；
+            # 与对话事件的到达时间差超过窗口时不得复用该状态。
+            state_turn = state.get("turn_id")
+            if state_turn and str(state_turn) != turn_id:
+                state = None
+            elif dialogue is not None:
+                dialogue_at = self._dialogue_received_at.get((session_id, turn_id))
+                if (
+                    dialogue_at is not None
+                    and abs(cached[0] - dialogue_at) > self.options.state_match_window_seconds
+                ):
+                    state = None
         if dialogue is None and state is None:
             return None
 
         text_version = str(dialogue["event_id"]) if dialogue else ""
         perception_version = str(state["window_id"]) if state else ""
         trigger_key = (session_id, turn_id, text_version, perception_version)
-        now = self.clock()
         if (
             trigger_key == self._last_eval_key
             and now - self._last_eval_at < self.options.debounce_seconds

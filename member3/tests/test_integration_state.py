@@ -160,8 +160,87 @@ class IntegrationStateBusinessTest(unittest.TestCase):
             )
         )
         self.assertFalse(dup)
+        self.assertIsNone(evaluation)
+        self.assertEqual(len(self.forwarder.sent), 0)
+
+    def test_ready_false_clears_stale_state_and_blocks_notice(self):
+        """审计 P0 复现：有效感知后 ready=false，不得沿用旧窗口算出 0.8284 与告知。"""
+        _, cached = self._run(
+            self.integration.accept_perception_state(perception_state(turn_id=None, event_id="ev-p-good"))
+        )
+        self.assertIsNone(cached)
+        self.assertIn("sess-001", self.integration._latest_state)
+
+        self.now += 1.1
+        dup, evaluation = self._run(
+            self.integration.accept_perception_state(
+                perception_state(
+                    ready=False,
+                    event_id="ev-p-invalid",
+                    window_id="sess-001:w-00002",
+                    face_mood="unknown",
+                    posture="unknown",
+                    state={"au": {}, "valence": 0.0, "arousal": 0.0, "expr": {}},
+                    conflict={"score": None, "evidence": []},
+                    willingness={"score": 0.0, "level": "medium"},
+                    confidence=0.0,
+                )
+            )
+        )
+        self.assertFalse(dup)
+        self.assertIsNone(evaluation)
+        self.assertNotIn("sess-001", self.integration._latest_state)
+
+        self.now += 1.1
+        _, text_only = self._run(
+            self.integration.accept_dialogue_event(dialogue_event(event_id="ev-d-after-invalid"))
+        )
+        self.assertIsNotNone(text_only)
+        self.assertTrue(text_only["evaluated"])
+        self.assertNotIn("成员一", "".join(text_only["assessment"]["evidence"]))
+        self.assertLess(text_only["assessment"]["score"], 0.68)
+        self.assertFalse(text_only["decision"]["notify_family"])
+        self.assertEqual(len(self.forwarder.sent), 0)
+
+    def test_state_ttl_expires_stale_state(self):
+        """超过有效期的感知状态不得被后续轮次复用。"""
+        self._run(
+            self.integration.accept_perception_state(perception_state(turn_id=None, event_id="ev-p-ttl"))
+        )
+        self.now += self.options.state_ttl_seconds + 0.1
+        _, evaluation = self._run(
+            self.integration.accept_dialogue_event(dialogue_event(event_id="ev-d-ttl"))
+        )
+        self.assertIsNotNone(evaluation)
+        self.assertNotIn("sess-001", self.integration._latest_state)
+        self.assertNotIn("成员一", "".join(evaluation["assessment"]["evidence"]))
+        self.assertLess(evaluation["assessment"]["score"], 0.68)
+        self.assertEqual(len(self.forwarder.sent), 0)
+
+    def test_state_turn_id_must_match_dialogue(self):
+        """状态自带 turn_id 时，不得套用到其他轮次的文本或单独触发告知。"""
+        self._run(self.integration.accept_dialogue_event(dialogue_event()))
+        self.now += 1.1
+        _, evaluation = self._run(
+            self.integration.accept_perception_state(
+                perception_state(turn_id="turn-999", event_id="ev-p-turn", window_id="sess-001:w-turn")
+            )
+        )
+        self.assertIsNone(evaluation)
+        self.assertEqual(len(self.forwarder.sent), 0)
+
+    def test_state_dialogue_time_window_must_match(self):
+        """状态与对话到达时间超出窗口时，不得配对评估。"""
+        self._run(
+            self.integration.accept_perception_state(perception_state(turn_id=None, event_id="ev-p-win"))
+        )
+        self.now += self.options.state_match_window_seconds + 0.1
+        _, evaluation = self._run(
+            self.integration.accept_dialogue_event(dialogue_event(event_id="ev-d-win"))
+        )
         self.assertIsNotNone(evaluation)
         self.assertNotIn("成员一", "".join(evaluation["assessment"]["evidence"]))
+        self.assertLess(evaluation["assessment"]["score"], 0.68)
         self.assertEqual(len(self.forwarder.sent), 0)
 
     def test_privacy_text_never_enters_assessment_or_notice(self):
