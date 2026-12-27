@@ -30,7 +30,7 @@ INTENT_EXPRESSION: dict[str, str] = {
 }
 EMOTION_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Smile.exp3.json", ("高兴", "开心", "好消息", "快乐", "不错")),
-    ("Sad.exp3.json", ("难过", "孤单", "孤独", "想家人", "惦记", "牵挂")),
+    ("Sad.exp3.json", ("难过", "孤单", "孤独", "想家人", "惦记", "牵挂", "想念", "孩子")),
     ("Surprised.exp3.json", ("惊讶", "没想到", "突然", "居然")),
     ("Blushing.exp3.json", ("谢谢", "害羞", "不好意思")),
 )
