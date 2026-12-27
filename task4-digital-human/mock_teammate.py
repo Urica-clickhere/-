@@ -345,6 +345,7 @@ if __name__ == "__main__":
     print("数字人接收端：http://127.0.0.1:%d/" % port)
     print("切换场景：POST /mock/scenario  {\"scenario\": \"joy\"}")
     print("可用场景：", ", ".join(SCENARIOS))
+    print("主动陪护：页面按钮「推主动陪护（成员三 drive）」，或 WS 发送 proactive")
     print("按 Ctrl+C 停止")
     print("=" * 60)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

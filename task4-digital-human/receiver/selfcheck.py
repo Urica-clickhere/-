@@ -1,0 +1,99 @@
+# -*- coding: utf-8 -*-
+"""任务四 v1.1 静态契约自检（Python 版，零依赖，等价 contract_check.js）
+运行：python task4-digital-human/receiver/selfcheck.py
+
+本机没装 Node.js 时用它代替 contract_check.js；两套脚本断言同一组契约。
+动态 5 项（drive 消费行为）仍需 node receiver/drive_check.js，或在页面上点按钮验证。
+"""
+import re
+import sys
+from pathlib import Path
+
+DIR = Path(__file__).resolve().parent
+errors = []
+
+
+def check(cond, msg):
+    if not cond:
+        errors.append(msg)
+
+
+def read(name):
+    return (DIR / name).read_text(encoding="utf-8")
+
+
+cfg_src = read("config.js")
+check("window.A22_RECEIVER_CONFIG" in cfg_src, "config.js 未挂载 window.A22_RECEIVER_CONFIG")
+
+# 1. intent 闭集 = {family, joy, listen, wait, privacy}
+block = re.search(r"INTENT_EXPRESSION\s*:\s*\{(.*?)\}", cfg_src, re.S)
+check(block is not None, "config.js 未找到 INTENT_EXPRESSION")
+if block:
+    keys = sorted(set(re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*:", block.group(1))))
+    want = ["family", "joy", "listen", "privacy", "wait"]
+    check(keys == want, "INTENT_EXPRESSION 闭集不符: %s" % ",".join(keys))
+    check("normal" not in keys, "INTENT_EXPRESSION 不得含 normal")
+    for expr in re.findall(r'"([^"]+\.exp3\.json)"', block.group(1)):
+        check(
+            expr in {
+                "Normal.exp3.json",
+                "Smile.exp3.json",
+                "Sad.exp3.json",
+                "Surprised.exp3.json",
+                "Blushing.exp3.json",
+            },
+            "未知表情文件: " + expr,
+        )
+
+# 2. receiver.js 契约断言
+rx = read("receiver.js")
+check(not re.search(r'intent\s*===?\s*["\']normal["\']', rx), "receiver.js 不得出现 intent=normal")
+check(
+    re.search(r"catch \(error\) \{\s*(?:\r?\n)?\s*//[^\n]*422", rx) is not None,
+    "取音失败必须 resolve，不得 rethrow 阻塞 resume（catch 处需保留 422 注释标记）",
+)
+check("data.turn_id" in rx, "receiver.js 须透传 turn_id")
+check(re.search(r'case\s+"proactive"', rx) is not None, 'receiver.js 须处理 WS event=proactive（主动陪护）')
+check("normalizeExpression" in rx and "mouth_open_envelope" in rx,
+      "receiver.js 须校验 live2d_expression 并消费 mouth_open_envelope")
+
+# 3. app.js 契约断言
+app = read("app.js")
+check(re.search(r"return\s+(?:new\s+)?Promise", app) is not None, "app.js playVoice 必须返回 Promise")
+check("payload.turn_id" in app, "app.js 元数据区须显示 turn_id")
+check("mouthOpenEnvelope" in app and "sampleEnvelope" in app,
+      "app.js 须按播放进度插值 mouthOpenEnvelope 驱动口型")
+
+# 4. 模拟页三个触发按钮（含主动陪护）
+html = read("index.html")
+for trig in ("trigger:pending", "trigger", "proactive"):
+    check('data-trigger="%s"' % trig in html, "index.html 缺少触发按钮 " + trig)
+
+# 5. mock_teammate.py 提供 proactive + drive
+mock = (DIR.parent / "mock_teammate.py").read_text(encoding="utf-8")
+check("build_proactive_payload" in mock, "mock_teammate.py 缺 build_proactive_payload")
+check('cmd == "proactive"' in mock or "cmd == \"proactive\"" in mock, "mock_teammate.py 缺 proactive 命令分支")
+
+# 6. 成员三 avatar.py 副本一致性（存在时才检查）
+avatar = DIR.parent.parent / "member3" / "intervention_service" / "avatar.py"
+synced = "未检查（成员三目录不在同级）"
+if avatar.is_file():
+    py = avatar.read_text(encoding="utf-8")
+    lines = py.splitlines()
+    for m in re.finditer(r'\{\s*expression:\s*"([^"]+)"\s*,\s*keywords:\s*\[(.*?)\]', cfg_src, re.S):
+        expression, kws = m.group(1), re.findall(r'"([^"]+)"', m.group(2))
+        row = next((l for l in lines if '"%s"' % expression in l and "(" in l), None)
+        if not row:
+            continue
+        for kw in kws:
+            check('"%s"' % kw in row, "avatar.py 副本缺少关键词 %s (%s)" % (kw, expression))
+    synced = "通过"
+
+if errors:
+    print("FAIL:")
+    for e in errors:
+        print("  -", e)
+    sys.exit(1)
+
+print("OK: intent 闭集 5 项、无 normal、Promise 与 422 resolve、drive 消费与 proactive 契约通过；表情副本一致性=%s" % synced)
+print("提示：行为级回归（表情/包络/回退/门禁/主动陪护）需 node receiver/drive_check.js，或打开 8766 页面点三个按钮。")
