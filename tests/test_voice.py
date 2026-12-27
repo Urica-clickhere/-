@@ -3,6 +3,7 @@ import shutil
 import struct
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -21,6 +22,7 @@ class StubASR:
         return "驗證碼是１２３４５６"
 
 
+@patch.dict("os.environ", {"A22_M1_DIALOGUE_URL": "", "A22_M3_DIALOGUE_URL": ""})
 class VoiceTests(unittest.TestCase):
     def test_pause_extension(self):
         detector = Endpoint()
@@ -67,8 +69,13 @@ class VoiceTests(unittest.TestCase):
                 self.assertEqual(ws.receive_json()["event"], "no_speech")
                 for frame in [VOICE]*5 + [QUIET]*65:
                     ws.send_bytes(frame)
-                self.assertEqual(ws.receive_json(), {"event": "endpoint"})
+                endpoint = ws.receive_json()
+                self.assertEqual(endpoint["event"], "endpoint")
+                self.assertTrue(endpoint["turn_id"])
+                self.assertTrue(endpoint["session_id"])
                 reply = ws.receive_json()
+                self.assertEqual(reply["turn_id"], endpoint["turn_id"])
+                self.assertEqual(reply["session_id"], endpoint["session_id"])
                 self.assertEqual(reply["intent"], "privacy")
                 self.assertNotIn("１２３４５６", json.dumps(reply, ensure_ascii=False))
                 ws.send_bytes(b"x")

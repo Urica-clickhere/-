@@ -24,6 +24,7 @@ class MockSpeech:
         return "因为" if self.n == 1 else "我今天不高兴"
 
 
+@patch.dict("os.environ", {"A22_M1_DIALOGUE_URL": "", "A22_M3_DIALOGUE_URL": ""})
 class ServiceTests(unittest.TestCase):
     @patch("voice_security.conversation._ollama", return_value="我在听。")
     def test_clear_during_asr_discards_previous_turn(self, generate):
@@ -71,13 +72,22 @@ class ServiceTests(unittest.TestCase):
             with c.websocket_connect("/ws/voice?events=1&slow=1") as ws:
                 for x in [VOICE]*5 + [PAUSE]*75:
                     ws.send_bytes(x)
-                self.assertEqual(ws.receive_json(), {"event": "pending"})
+                pending = ws.receive_json()
+                sid = pending["session_id"]
+                self.assertTrue(sid)
+                self.assertEqual(pending, {"event": "pending", "session_id": sid, "turn_id": None})
                 for _ in range(4):
                     ws.send_bytes(VOICE)
-                self.assertEqual(ws.receive_json(), {"event": "resumed"})
+                self.assertEqual(ws.receive_json(), {"event": "resumed", "session_id": sid, "turn_id": None})
                 ws.send_text("finish")
-                self.assertEqual(ws.receive_json(), {"event": "endpoint"})
-                self.assertEqual(ws.receive_json()["event"], "reply")
+                endpoint = ws.receive_json()
+                self.assertEqual(endpoint["event"], "endpoint")
+                self.assertTrue(endpoint["turn_id"])
+                self.assertEqual(endpoint["session_id"], sid)
+                reply = ws.receive_json()
+                self.assertEqual(reply["turn_id"], endpoint["turn_id"])
+                self.assertEqual(reply["session_id"], endpoint["session_id"])
+                self.assertEqual(reply["event"], "reply")
 
     def test_incomplete_fragment_hold(self):
         self.assertTrue(needs_more("我想说，因为……"))

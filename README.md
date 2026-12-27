@@ -1,6 +1,6 @@
 # 小禾 · A22 情感陪护数字人
 
-**模块 2 · 语音交互与安全 · v0.4.0**
+**模块 2 · 语音交互与安全 · v0.5.0**
 
 用户可以用语音或文字和小禾聊天。小禾在长停顿时多等一会儿，能记住用户更正过的计划。遇到验证码、转账等敏感话题时，命中规则的内容会留在本机，由程序给出提醒。
 
@@ -12,7 +12,9 @@
 
 打开小禾的状态面板可查看 GRU 是否启用。也可以查看 [本机状态](http://127.0.0.1:8765/health) 的 `turn_model`。模式 `gru` 表示正常，`fallback` 表示模型异常，系统已恢复基础判断。启动时加 `--no-gru` 可显式使用基础模式 `rules`。原有 `--rules` 仅停用生成式对话模型。
 
-本轮通过模块二的 39 项测试，完成浏览器模拟麦克风联调。详见 [GRU 接入与联调记录](docs/turn-gru.md)。下表是 [v0.2 基础版的测试记录](测试记录.md)，不代表 GRU 的改进幅度。
+本版按对接协议 v1.1 把每轮最终对话送给成员一和成员三。普通轮包含文本，命中隐私规则的轮次隐藏原文和回复。升级后请按下方命令重新安装项目依赖。
+
+此前的 GRU 版本通过模块二的 39 项测试，完成浏览器模拟麦克风联调。详见 [GRU 接入与联调记录](docs/turn-gru.md)。下表是 [v0.2 基础版的测试记录](测试记录.md)，不代表 GRU 的改进幅度。
 
 | 验证项目 | 本机结果 | 接下来要确认的事 |
 | --- | --- | --- |
@@ -70,13 +72,22 @@ python -m venv .venv
 | 对接方 | 接口 | 数据 |
 | --- | --- | --- |
 | 成员 5 采集 | WebSocket `/ws/voice?slow=1&events=1&session_id=<随机ID>` | 单声道、16 kHz、PCM16 小端，每帧 20 ms，恰好 640 字节。包括静音帧。文本消息 `finish` 提交当轮。 |
-| 成员 4 交互 | `POST /dialogue` | JSON 传 `text` 和可选 `session_id`。返回 `reply`、`intent`、`risk`、`source`，受保护内容还带临时随机引用。 |
+| 成员 4 交互 | `POST /dialogue` | JSON 传 `text` 和可选 `session_id`。返回 `session_id`、`turn_id`、`reply`、`intent`、`risk`、`source`，受保护内容还带临时随机引用。 |
 | 成员 3 驱动 | WS 事件和 `POST /speak` | 仅在 `reply` 到达且 risk 为空、intent 非 wait 时朗读。后备合成只接收本服务最近生成的可朗读回复，JSON 字段为 `text`，返回 WAV。 |
-| 成员 1 感知 | 使用输出的 intent、risk 和事件时序 | 这些字段只能表示规则路由，不等同于情绪标签。当前未接入其他成员的实时特征接口，不向队友输出用户原文。 |
+| 成员 1 感知 | `A22_M1_DIALOGUE_URL` | 默认向 `http://127.0.0.1:8780/api/dialogue-text` 发送最终对话事件。 |
+| 成员 3 干预 | `A22_M3_DIALOGUE_URL` | 默认向 `http://127.0.0.1:8781/api/dialogue-events` 发送同一份事件。 |
 | 本机评测 | `POST /asr` | Body 为 MP3 二进制，返回 JSON 的 `result` 原文。当前服务上限 8 MiB、45 秒。这个入口仅用于受控评测。 |
 | 状态与清理 | `GET /health`、`DELETE /dialogue/{session_id}` | 分别检查后端状态和清除会话。ID 用浏览器生成的 UUID，避免姓名和手机号。 |
 
 先有 `pending` 时继续发帧，不能触发播报。收到 `resumed` 即取消预告。收到 `endpoint` 后暂停采集，等 `reply`、`no_speech` 或 `error`。语音播完再恢复采集。省略 `events=1` 时兼容旧客户端，仅保留最终事件。省略 `slow=1` 时初始等待 1.3 秒。等待上限为 2.4 秒。带预告时，12 秒以内的缓存可在本机做临时转写，若及时识别到未完句尾或等待请求，再多等最多 0.6 秒。
+
+### 对话事件联调（协议 v1.1）
+
+- 每个语音事件带 `session_id` 和 `turn_id`。从 `endpoint` 到本轮结束共用一个轮次 ID。在此之前轮次 ID 可为空。文字请求没有会话 ID 时会获得临时 ID。
+- 每次完成回复后，模块二向两个接收端异步发送同一份 `DialogueEvent`（`schema_version="1.0"`）。静音、错误、临时转写和评测接口不发送。普通轮发送最终文本和回复，各最多 2000 字。先对完整输入判断风险，再截短。命中任一风险或隐私意图时，`privacy_level="protected"`，文本、回复和文本情绪值为空，词列表为空。事件不含音频、视频或密文引用。
+- 仅把地址指向可信的本机服务。要在本机单独测试，可在启动前把相应 URL 环境变量设为空字符串（Windows PowerShell 可用一个空格，如 `$env:A22_M3_DIALOGUE_URL = " "`）。未设置时使用表中默认地址。
+- 每端有独立的 32 条内存队列。每次尝试默认限时 2 秒（`A22_EVENT_TIMEOUT`），连接异常、超时、408、429 和 5xx 最多重试 2 次（`A22_EVENT_RETRIES` 可设为 0、1 或 2）。重试共用原 `event_id`，`ok=true` 的重复确认视为成功。队列满时丢弃新事件，关机后不补发。接收端离线时本机仍能回复。
+- 查看 `GET /health` 中的 `dependencies` 了解最近一次投递的网络可达性，尚未尝试时为 null。`event_delivery` 分列配置、排队、成功、重试、失败和丢弃计数。启动两端后发送一轮普通文字，两个 `delivered` 计数都应增加 1。
 
 ### 本地数据处理
 
@@ -93,6 +104,7 @@ python -m venv .venv
 $env:PATH = "$PWD\bin;" + $env:PATH
 $py = ".\.venv\Scripts\python.exe"
 & $py -B -X utf8 -m unittest discover -s tests -v
+& $py -B -X utf8 -m unittest voice_security.tests.test_integration_events -v
 ```
 
 ### 回放数据集
