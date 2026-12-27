@@ -29,6 +29,12 @@ if (!/catch \(error\) \{\s*\/\/ 422\/503/.test(rxSrc)) {
 if (!/data\.turn_id/.test(rxSrc)) {
   throw new Error("receiver.js 须透传 turn_id");
 }
+if (!/case "proactive"/.test(rxSrc)) {
+  throw new Error("receiver.js 须处理 WS event=proactive（主动陪护）");
+}
+if (!/normalizeExpression/.test(rxSrc) || !/mouth_open_envelope/.test(rxSrc)) {
+  throw new Error("receiver.js 须校验 live2d_expression 并消费 mouth_open_envelope");
+}
 
 const appSrc = fs.readFileSync(path.join(dir, "app.js"), "utf8");
 if (!/return\s+(?:new\s+)?Promise/.test(appSrc)) {
@@ -36,6 +42,9 @@ if (!/return\s+(?:new\s+)?Promise/.test(appSrc)) {
 }
 if (!/payload\.turn_id/.test(appSrc)) {
   throw new Error("app.js 元数据区须显示 turn_id");
+}
+if (!/mouthOpenEnvelope/.test(appSrc) || !/sampleEnvelope/.test(appSrc)) {
+  throw new Error("app.js 须按播放进度插值 mouthOpenEnvelope 驱动口型");
 }
 
 // 成员三 avatar.py 副本一致性（存在时才检查）
@@ -56,4 +65,4 @@ if (fs.existsSync(avatarPath)) {
   synced = "通过";
 }
 
-console.log("OK: intent 闭集 5 项、无 normal、Promise 与 422 resolve 契约通过；表情副本一致性=" + synced);
+console.log("OK: intent 闭集 5 项、无 normal、Promise 与 422 resolve、drive 消费与 proactive 契约通过；表情副本一致性=" + synced);

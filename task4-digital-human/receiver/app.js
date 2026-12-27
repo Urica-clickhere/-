@@ -26,6 +26,7 @@ let animationFrame = 0;
 let previousMouth = 0;
 let currentExpression = "Normal.exp3.json";
 let originalModelUpdate = null;
+let activeDrive = null; // 当前播放轮次的成员三驱动：{ envelope: number[], durationMs: number|null }
 
 function setStatus(text, type = "") {
   status.textContent = text;
@@ -177,7 +178,35 @@ function closeMouth() {
   model.internalModel.coreModel.setParameterValueById("PARAM_MOUTH_OPEN_Y", 0);
 }
 
+function sampleEnvelope(envelope, progress) {
+  const clamped = Math.min(1, Math.max(0, progress));
+  const position = clamped * (envelope.length - 1);
+  const index = Math.floor(position);
+  const next = Math.min(envelope.length - 1, index + 1);
+  const ratio = position - index;
+  return envelope[index] * (1 - ratio) + envelope[next] * ratio;
+}
+
 function updateMouth() {
+  // 成员三驱动：存在 mouth_open_envelope 时按 WAV 播放进度插值，不再跑 Web Audio RMS。
+  if (activeDrive && Array.isArray(activeDrive.envelope) && activeDrive.envelope.length >= 2) {
+    let progress = 0;
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      progress = audio.currentTime / audio.duration;
+    } else if (activeDrive.durationMs) {
+      progress = (audio.currentTime * 1000) / activeDrive.durationMs;
+    }
+    const target = sampleEnvelope(activeDrive.envelope, progress);
+    const smoothed = previousMouth * 0.35 + target * 0.65;
+    previousMouth = smoothed;
+    if (model) {
+      model.internalModel.coreModel.setParameterValueById("PARAM_MOUTH_OPEN_Y", smoothed);
+    } else if (sunMouth) {
+      sunMouth.setAttribute("d", "M81 98q9 " + (11 + 22 * smoothed) + " 18 0");
+    }
+    animationFrame = requestAnimationFrame(updateMouth);
+    return;
+  }
   if (!analyser) return;
   const samples = new Uint8Array(analyser.fftSize);
   analyser.getByteTimeDomainData(samples);
@@ -218,9 +247,16 @@ async function prepareAudio() {
 let stopPlayback = null;
 
 // play() 只表示开始播放。直到 ended、取消或失败，调用方都应保持暂停收音。
-function playVoice(src, signal) {
+// drive 可选：{ envelope, durationMs }，来自成员三 mouth_open_envelope；缺省走 RMS。
+function playVoice(src, signal, drive = null) {
   stopPlayback?.();
   if (signal?.aborted) return;
+  const envelope = drive && Array.isArray(drive.envelope) && drive.envelope.length >= 2
+    ? drive.envelope
+    : null;
+  const driveDurationMs = drive && Number.isFinite(drive.durationMs) && drive.durationMs > 0
+    ? drive.durationMs
+    : null;
   return new Promise((resolve) => {
     const stop = () => finish("朗读已停止");
     const ended = () => finish("朗读结束", "ready");
@@ -238,6 +274,7 @@ function playVoice(src, signal) {
       stopButton.disabled = true;
       if (playButton) playButton.disabled = !model;
       setStatus(message, type);
+      activeDrive = null;
       resolve();
       closeMouth();
     }
@@ -250,6 +287,7 @@ function playVoice(src, signal) {
     async function start() {
       if (model || (sunMouth && window.AudioContext)) await prepareAudio();
       if (stopPlayback !== stop) return;
+      activeDrive = envelope ? { envelope, durationMs: driveDurationMs } : null;
       audio.src = src;
       await audio.play();
       if (stopPlayback !== stop) return;
@@ -310,6 +348,8 @@ window.A22Receiver.onReply = async (payload, signal) => {
       "intent=" + (payload.intent || "-"),
       "risk=" + JSON.stringify(payload.risk || []),
       "source=" + (payload.source || "-"),
+      "expr=" + (payload.expressionSource === "member3" ? "drive" : "local"),
+      payload.mouthOpenEnvelope ? "口型=drive" : "口型=local",
       payload.speakable ? "可朗读" : "不朗读"
     ];
     metaEl.textContent = bits.join("  ·  ");
@@ -326,9 +366,13 @@ window.A22Receiver.onReply = async (payload, signal) => {
     }
   }
 
-  // 播放队友音频并驱动口型；隐私/等待不朗读
+  // 播放队友音频并驱动口型；隐私/等待不朗读。
+  // 成员三驱动带 mouth_open_envelope 时按包络驱动口型，否则保留 Web Audio RMS。
   if (payload.speakable && payload.audioUrl) {
-    await playVoice(payload.audioUrl, signal);
+    const drive = payload.mouthOpenEnvelope
+      ? { envelope: payload.mouthOpenEnvelope, durationMs: payload.driveDurationMs }
+      : null;
+    await playVoice(payload.audioUrl, signal, drive);
   }
 };
 

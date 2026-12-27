@@ -22,8 +22,12 @@ window.A22Receiver.presentReply(payload, signal) -> Promise<void>
 | `intent` | string | 闭集 `listen / family / joy / wait / privacy`，**不含 `normal`** |
 | `risk` | array of string | 空数组表示未命中风险规则；非数组视为不可朗读 |
 | `source` | string | 回复来源，如 `rule` / `llm` |
-| `expression` | string | 成员四本地推导的 `.exp3.json` 文件名 |
-| `speakable` | boolean | `canSpeak` 门禁结果 |
+| `expression` | string | 表情 `.exp3.json` 文件名；有合法 `drive.live2d_expression` 时取自成员三，否则本地推导 |
+| `expressionSource` | `"member3"` / `"local"` | 表情来源；`member3` 表示已关闭本地表情推导 |
+| `speakable` | boolean | `canSpeak` 门禁结果；有 `drive` 时与 `drive.speakable !== false` 取 AND |
+| `drive` | object / null | 成员三驱动原文，仅供调试展示，不落盘 |
+| `mouthOpenEnvelope` | number[] / null | 来自 `drive.mouth_open_envelope` 的 0–1 口型包络 |
+| `driveDurationMs` | number / null | 来自 `drive.duration_ms`，播放进度换算兜底 |
 
 ## 3. 朗读门禁（唯一真相源：`receiver.js:canSpeak`）
 
@@ -46,6 +50,31 @@ window.A22Receiver.presentReply(payload, signal) -> Promise<void>
 |---|---|
 | 成员五 `/live` | 动态加载 `/avatar/config.js`、`/avatar/receiver.js`、`/avatar/app.js`；把完整 `reply` 事件交给 `presentReply` |
 | 成员五 `/speak` | 同源代理 `POST {"text": "..."}` → `audio/wav`；成员四不改写文本、不直连成员二 |
-| 成员三 `avatar.py` | 表情与门禁规则副本，v1.1 不启用 `drive` |
+| 成员三 `avatar.py` | 表情与门禁规则副本；v1.1.1 起可下发 `drive`（见第 6 节） |
 
-**不做**：不采集麦克风/摄像头、不直连成员二、不写 `/health`、不开启 AvatarDrive（v1.1.1 可选：检测 `payload.drive` 后停止本地推导，未启用前不得同时跑两套逻辑）。
+## 6. 成员三驱动消费（`drive` / 主动陪护，v1.1.1 可选）
+
+**真实链路（主动开口时由谁送到页面）**：
+
+```text
+成员三 decide(proactive_speak) → proactive{reply, drive, audio_wav_base64}
+  → 成员二 POST /api/proactive（转发）
+  → 成员五按 session 入队 → /ws/capture 推 {"event":"proactive", ...}
+  → 任务四 presentReply(data, signal) → onReply(payload) → 表情 / 播放 / 口型
+```
+
+任务四**只消费成员五 `/ws/capture` 推来的事件**（自测时消费模拟页 WS 的 `proactive` 命令），不轮询成员三、不直连成员二、不新增服务。
+
+| `drive` 字段 | 消费方 | 规则 |
+|---|---|---|
+| `live2d_expression` | `receiver.js:normalizeExpression` | 仅接受 `^[A-Za-z0-9_]+\.exp3\.json$`；合法则 `expressionSource=member3`，`INTENT_EXPRESSION/EMOTION_RULES` 不参与；非法/缺失回退本地推导并标 `local` |
+| `speakable` | `receiver.js:canSpeak` | `speakable = canSpeak(data) && drive.speakable !== false`，不得绕过隐私/等待/risk 门禁 |
+| `mouth_open_envelope` | `receiver.js:readMouthEnvelope` → `app.js:sampleEnvelope` | 0–1 数组、长度 ≥ 2 才生效；按播放进度（`currentTime/duration`，`duration` 无效用 `duration_ms`）线性插值驱动 `PARAM_MOUTH_OPEN_Y`；单轮结束/停止/失败即清空；缺省才走 Web Audio RMS |
+| `duration_ms` | `app.js:playVoice` | 仅作进度换算兜底 |
+| `visemes`、`gesture`、`expression`（抽象） | 暂不消费 | 保留扩展位；抽象表情名不得当 `.exp3.json` 文件名使用 |
+
+- **无 `drive` 时**与 v1.1 行为完全一致（本地表情 + `canSpeak` + RMS 口型），不得两套推导并行。
+- 主动陪护 WAV 若以 `audio_wav_base64` 随事件到达，`receiver.js` 直接解成 blob 播放，不再请求 `/speak`。
+- 回归自检：`node task4-digital-human/receiver/drive_check.js`（5 项：drive 消费、非法表情回退、无 drive 兼容、门禁不被绕过、`proactive` 事件）。
+
+**不做**：不采集麦克风/摄像头、不直连成员二或成员三、不写 `/health`、不推送 `proactive` 决策（由成员三/二/五负责）；无 `drive` 时不启用 AvatarDrive。

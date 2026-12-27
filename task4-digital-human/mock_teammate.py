@@ -9,7 +9,7 @@ A22 任务四 · 模拟队友服务（Mock Teammate）
   - GET  /health              → 服务状态
   - POST /dialogue            → {reply, intent, risk, source[, private_ref]}
   - POST /speak               → audio/wav（带白名单校验：只认本服务最近生成的 reply）
-  - WS   /ws/voice            → 事件流 pending / endpoint / reply / no_speech / error
+  - WS   /ws/voice            → 事件流 pending / endpoint / reply / proactive / no_speech / error
   - GET  /mock/scenarios      → 列出可切换的模拟场景
   - POST /mock/scenario       → 切换当前场景（{"scenario": "joy"}）
   - GET  /                    → 数字人接收端演示页面（托管 receiver/）
@@ -21,10 +21,14 @@ A22 任务四 · 模拟队友服务（Mock Teammate）
 
 真实联调请使用成员五的 /live 页面。模拟服务不参与真实语音链路。
 """
+import array
+import base64
 import hashlib
 import json
+import math
 import sys
 import time
+import wave
 from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
@@ -74,6 +78,17 @@ SCENARIOS = {
     },
 }
 DEFAULT_SCENARIO = "listen"
+
+# 主动陪护模拟（真实链路由成员三产出 drive、成员五经 /ws/capture 推 event=proactive）。
+# 这里按成员三 avatar.build_drive_script 的同结构造 drive，便于独立验证 /live 消费。
+PROACTIVE = {
+    "reply": "我在这儿呢。今天有没有哪会儿，特别想找人说说话？",
+    "intent": "listen",
+    "risk": [],
+    "source": "member3",
+    "audio": "family.wav",
+}
+LIBRARY_SOURCE = "family"  # /speak 白名单命中后按该场景取 WAV，与 PROACTIVE["audio"] 一致
 
 app = FastAPI(title="A22 Mock Teammate", version="1.0.0")
 
@@ -132,6 +147,83 @@ async def health():
     }, headers=NO_STORE)
 
 
+def _wav_duration_ms(path: Path) -> int:
+    try:
+        with wave.open(str(path), "rb") as wav:
+            rate = wav.getframerate()
+            if rate <= 0:
+                return 0
+            return int(round(wav.getnframes() * 1000 / rate))
+    except (OSError, wave.Error, EOFError):
+        return 0
+
+
+def _wav_envelope(path: Path, buckets: int = 20) -> list[float]:
+    """按成员三 lipsync.wav_mouth_envelope 语义取 0-1 音量包络；失败返回空列表。"""
+    try:
+        with wave.open(str(path), "rb") as wav:
+            if wav.getsampwidth() != 2 or wav.getnchannels() != 1:
+                return []
+            frames = wav.readframes(wav.getnframes())
+    except (OSError, wave.Error, EOFError):
+        return []
+    if len(frames) % 2:
+        frames = frames[:-1]
+    samples = array.array("h")
+    samples.frombytes(frames)
+    total = len(samples)
+    if total == 0:
+        return []
+    slots = min(buckets, total)
+    values = []
+    for index in range(slots):
+        start = index * total // slots
+        end = max(start + 1, (index + 1) * total // slots)
+        chunk = samples[start:end]
+        values.append((sum(int(value) * int(value) for value in chunk) / max(1, len(chunk))) ** 0.5)
+    peak = max(values) or 1.0
+    return [round(value / peak, 4) for value in values]
+
+
+def build_proactive_payload() -> dict:
+    """模拟成员三主动陪护：event=proactive + drive（表情/门禁/口型包络）+ 可选 WAV。"""
+    scenario = PROACTIVE
+    wav_path = AUDIO_DIR / scenario["audio"]
+    duration_ms = _wav_duration_ms(wav_path) or 3000
+    envelope = _wav_envelope(wav_path, 20)
+    if not envelope:
+        envelope = [round(abs(math.sin(index * math.pi / 19)), 4) for index in range(20)]
+    drive = {
+        "expression": "caring",
+        "live2d_expression": "Sad.exp3.json",
+        "visemes": [],
+        "gesture": "nod",
+        "duration_ms": duration_ms,
+        "reply_chars": len(scenario["reply"]),
+        "speakable": True,
+        "intent": scenario["intent"],
+        "risk": [],
+        "source": "member3",
+        "mouth_open_envelope": envelope,
+    }
+    payload = {
+        "event": "proactive",
+        "session_id": "mock-session",
+        "turn_id": None,
+        "reply": scenario["reply"],
+        "intent": scenario["intent"],
+        "risk": [],
+        "source": scenario["source"],
+        "drive": drive,
+    }
+    if wav_path.exists():
+        # 与真实链路一致：主动陪护 WAV 随事件带 base64；同时登记 /speak 白名单兜底。
+        digest = hashlib.sha256(scenario["reply"].encode()).digest()
+        spoken[digest] = (time.monotonic() + 900, LIBRARY_SOURCE)
+        payload["audio_wav_base64"] = base64.b64encode(wav_path.read_bytes()).decode("ascii")
+    return payload
+
+
 @app.get("/mock/scenarios")
 async def list_scenarios():
     return JSONResponse({
@@ -187,6 +279,7 @@ async def voice(ws: WebSocket):
     """模拟 WS 事件流。客户端发文本触发：
        - "trigger"       → 推送 endpoint → reply（一步到位）
        - "trigger:pending" → 推送 pending → endpoint → reply（演示慢速等待）
+       - "proactive"     → 推送 event=proactive + 成员三结构 drive（主动陪护）
        - "finish"        → 同 trigger
        - 场景名（如 "joy"）→ 先切换场景再推送
     """
@@ -203,6 +296,10 @@ async def voice(ws: WebSocket):
                 if candidate in SCENARIOS:
                     name = candidate
                     state["scenario"] = candidate  # 切场景后，后续 trigger 用新场景
+            elif cmd == "proactive":
+                # 成员三主动陪护事件（带 drive），复刻成员五 /ws/capture 的推送。
+                await ws.send_json(build_proactive_payload())
+                continue
             elif cmd not in ("trigger", "trigger:pending", "finish"):
                 await ws.send_json({"event": "error", "code": "bad_command"})
                 continue

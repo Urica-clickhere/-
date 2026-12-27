@@ -68,6 +68,12 @@ const Receiver = {
         this.lastResult = data;
         this._onReplyData(data);
         break;
+      case "proactive":
+        // 成员三主动陪护：成员五 /ws/capture 推送 event=proactive，复用同一条播报链路。
+        this.lastResult = data;
+        this._status("收到主动关怀，正在准备播报…", "ready");
+        this._onReplyData(data);
+        break;
       case "no_speech":
         this._status("未检测到语音", "error");
         break;
@@ -91,6 +97,20 @@ const Receiver = {
     return "Normal.exp3.json";
   },
 
+  // 成员三 drive.live2d_expression 只接受合法 .exp3.json 文件名；否则回退本地推导。
+  normalizeExpression(name) {
+    return typeof name === "string" && /^[A-Za-z0-9_]+\.exp3\.json$/.test(name) ? name : null;
+  },
+
+  // 成员三 mouth_open_envelope：0-1 音量包络数组，长度不足 2 时忽略。
+  readMouthEnvelope(drive) {
+    if (!drive || !Array.isArray(drive.mouth_open_envelope)) return null;
+    const values = drive.mouth_open_envelope
+      .filter((value) => typeof value === "number" && Number.isFinite(value))
+      .map((value) => Math.min(1, Math.max(0, value)));
+    return values.length >= 2 ? values : null;
+  },
+
   // 朗读门禁：与队友前端 static/index.html:329-338 一致
   canSpeak(data) {
     const guarded = data.intent === "privacy" || !Array.isArray(data.risk) || data.risk.length > 0;
@@ -105,7 +125,16 @@ const Receiver = {
   },
 
   async _onReplyData(data, signal) {
-    const expression = this.chooseExpression(data);
+    // 成员三驱动优先：payload.drive 存在时消费 live2d_expression / speakable /
+    // mouth_open_envelope / duration_ms，关闭本地表情推导；无 drive 时保持 v1.1 本地推导。
+    const drive = data.drive && typeof data.drive === "object" ? data.drive : null;
+    const driveExpression = drive ? this.normalizeExpression(drive.live2d_expression) : null;
+    const expression = driveExpression || this.chooseExpression(data);
+    const mouthOpenEnvelope = this.readMouthEnvelope(drive);
+    const driveDurationMs = drive && Number.isFinite(drive.duration_ms) && drive.duration_ms > 0
+      ? drive.duration_ms
+      : null;
+    const speakable = this.canSpeak(data) && (drive ? drive.speakable !== false : true);
     const payload = {
       session_id: data.session_id || cfg.SESSION_ID,
       turn_id: data.turn_id || null,
@@ -114,13 +143,25 @@ const Receiver = {
       risk: data.risk,
       source: data.source,
       expression,
-      speakable: this.canSpeak(data),
+      expressionSource: driveExpression ? "member3" : "local",
+      speakable,
+      drive,
+      mouthOpenEnvelope,
+      driveDurationMs,
       audioUrl: null
     };
 
     if (payload.speakable) {
       try {
-        payload.audioUrl = await this.fetchSpeech(data.reply, signal);
+        if (typeof data.audio_wav_base64 === "string" && data.audio_wav_base64) {
+          // 主动陪护 WAV 由成员二合成、经成员三/五透传，走同一播放与口型链路。
+          const bin = atob(data.audio_wav_base64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+          payload.audioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+        } else {
+          payload.audioUrl = await this.fetchSpeech(data.reply, signal);
+        }
       } catch (error) {
         // 422/503/中断均不 rethrow，Promise 必须 resolve，交给成员五 resume
         this._status("音频获取失败，仅显示文字", "error");
