@@ -75,6 +75,6 @@ window.A22Receiver.presentReply(payload, signal) -> Promise<void>
 
 - **无 `drive` 时**与 v1.1 行为完全一致（本地表情 + `canSpeak` + RMS 口型），不得两套推导并行。
 - 主动陪护 WAV 若以 `audio_wav_base64` 随事件到达，`receiver.js` 直接解成 blob 播放，不再请求 `/speak`。
-- 回归自检：`node task4-digital-human/receiver/drive_check.js`（5 项：drive 消费、非法表情回退、无 drive 兼容、门禁不被绕过、`proactive` 事件）。
+- 回归自检：`python task4-digital-human/receiver/selfcheck.py`（静态契约）；行为 5 项（drive 消费、非法表情回退、无 drive 兼容、门禁不被绕过、`proactive` 事件）在 8766 页面点按钮验证。
 
 **不做**：不采集麦克风/摄像头、不直连成员二或成员三、不写 `/health`、不推送 `proactive` 决策（由成员三/二/五负责）；无 `drive` 时不启用 AvatarDrive。

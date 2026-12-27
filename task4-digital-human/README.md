@@ -35,14 +35,14 @@
 - 播放入口：`window.A22Receiver.presentReply(payload, signal)` 返回 Promise，仅在播放结束、用户停止、取音失败或中止后 resolve；支持 AbortSignal。`payload` 至少含 `session_id`、`turn_id`、`reply`、`intent`、`risk`、`source`。
 - 朗读门禁：`intent` 闭集 `{listen, family, joy, wait, privacy}`（不含 `normal`）；`privacy`、`wait` 或 `risk` 非空时不朗读，仅显示文字；`/speak` 返回 422/503 或中断时同样必须 resolve，不得阻塞成员五发送 `resume`。
 - 表情真相源：`task4-digital-human/receiver/config.js` 的 `INTENT_EXPRESSION`、`EMOTION_RULES` 与 `receiver.js:canSpeak` 为唯一真相源；成员三 `avatar.py` 是副本，须由契约测试断言一致。
-- 静态自检：`node task4-digital-human/receiver/contract_check.js`，检查 intent 闭集、无 `normal`、播放 Promise 与 `drive` 消费契约。本机未装 Node 时用等价的 `python task4-digital-human/receiver/selfcheck.py`（零依赖，断言同一组契约）。
+- 静态自检：`python task4-digital-human/receiver/selfcheck.py`（零依赖），检查 intent 闭集、无 `normal`、Promise 与 422 resolve、`turn_id` 透传、`drive` 消费与 `proactive` 契约。
 - 成员四无独立服务、无 `/health`，不采集音视频、不直连成员二或成员三；无 `drive` 时保持 v1.1 本地推导。
 
 ## 成员三驱动消费（主动陪护，v1.1.1 可选）
 
 `/live` 与模拟页都会消费成员三的 `drive`：`live2d_expression`（仅合法 `.exp3.json` 生效，命中后关闭本地表情推导）、`speakable`（与 `canSpeak` 取 AND，不可绕过隐私/等待/风险门禁）、`mouth_open_envelope`（0–1 口型包络，按播放进度线性插值驱动 `PARAM_MOUTH_OPEN_Y`，无包络才走 Web Audio RMS）。主动陪护经成员五 `/ws/capture` 推 `event: "proactive"`，入口仍是 `presentReply(payload, signal)`；任务四不轮询成员三、不新增接口。
 
-回归自检：`node task4-digital-human/receiver/drive_check.js`（表情 / 包络 / 回退 / 门禁 / 主动陪护事件 5 项，无第三方依赖）。未装 Node 时省略该命令，直接打开页面点「推主动陪护（成员三 drive）」：元数据应显示 `expr=drive 口型=drive`，表情切到 `Sad`；普通场景仍为 `expr=local 口型=local`。
+行为级回归在 8766 页面验证：点「推主动陪护（成员三 drive）」，元数据应显示 `expr=drive 口型=drive`，表情切到 `Sad`；普通场景仍为 `expr=local 口型=local`；`privacy`/`wait` 仍不朗读。
 
 ## 形象和素材
 

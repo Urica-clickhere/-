@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""任务四 v1.1 静态契约自检（Python 版，零依赖，等价 contract_check.js）
+"""任务四 v1.1 静态契约自检（Python 版，零依赖）
 运行：python task4-digital-human/receiver/selfcheck.py
 
-本机没装 Node.js 时用它代替 contract_check.js；两套脚本断言同一组契约。
-动态 5 项（drive 消费行为）仍需 node receiver/drive_check.js，或在页面上点按钮验证。
+检查 intent 闭集、无 normal、Promise 与 422 resolve、turn_id 透传、drive 消费与 proactive 契约。
+行为级 5 项（表情/包络/回退/门禁/主动陪护）请在 8766 页面点按钮验证。
 """
 import re
 import sys
@@ -96,4 +96,4 @@ if errors:
     sys.exit(1)
 
 print("OK: intent 闭集 5 项、无 normal、Promise 与 422 resolve、drive 消费与 proactive 契约通过；表情副本一致性=%s" % synced)
-print("提示：行为级回归（表情/包络/回退/门禁/主动陪护）需 node receiver/drive_check.js，或打开 8766 页面点三个按钮。")
+print("提示：行为级回归（表情/包络/回退/门禁/主动陪护）请打开 8766 页面点三个按钮验证。")
