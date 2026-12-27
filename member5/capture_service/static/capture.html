@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23086453'/%3E%3Cpath d='M16 26V15M16 21Q5 20 6 12Q16 12 16 21M16 17Q17 8 26 9Q25 18 16 17' stroke='%23d2edba' stroke-width='2' fill='%23d2edba'/%3E%3C/svg%3E">
 <title>小禾 · 成员五采集控制台</title>
-<link rel="stylesheet" href="/static/style.css?v=0.2.0">
+<link rel="stylesheet" href="/static/style.css?v=0.2.1">
 </head>
 <body>
 <header>
@@ -21,10 +21,10 @@
       <span class="muted">会话 ID：<code id="sessionId">-</code></span>
       <button id="newSession" class="small" type="button">新会话</button>
     </div>
-    <p class="note">本页只在本机采集：音频按 20 ms、16 kHz、PCM16 帧经成员五转给成员二语音服务；视频帧仅在内存中校验质量并转发给成员一（若已配置）。原始音视频不写入磁盘。</p>
+    <p class="note">本页只在本机采集：音频按 20 ms、16 kHz、PCM16 帧经成员五转给成员二语音服务，配置 A22_PERCEPTION_WS_URL 后同一音频帧还会旁路给成员一感知网关；视频帧仅在内存中校验质量并转发给成员一（若已配置）。原始音视频不写入磁盘。</p>
     <div class="metrics">
       <div class="metric"><span>语音中继</span><strong id="cfgVoice">-</strong></div>
-      <div class="metric"><span>成员一转发</span><strong id="cfgPerception">-</strong></div>
+      <div class="metric"><span>成员一链路</span><strong id="cfgPerception">-</strong></div>
       <div class="metric"><span>反馈回调</span><strong id="cfgCallback">-</strong></div>
       <div class="metric"><span>视频帧间隔</span><strong id="cfgInterval">-</strong></div>
     </div>
@@ -120,6 +120,6 @@
     </section>
   </div>
 </main>
-<script src="/static/capture.js?v=0.2.0" defer></script>
+<script src="/static/capture.js?v=0.2.1" defer></script>
 </body>
 </html>

@@ -6,7 +6,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
-from capture_service import APP_ID, __version__
+from capture_service import APP_ID, SCHEMA_VERSION, __version__
 from capture_service.app import create_app
 from tests.helpers import make_settings, notice_payload, stub_http
 
@@ -64,13 +64,20 @@ class PageAndStatusTests(unittest.TestCase):
         self.assertEqual(config["version"], __version__)
         self.assertTrue(config["voice_relay_enabled"])
         self.assertFalse(config["perception_configured"])
+        self.assertFalse(config["perception_ws_configured"])
         self.assertFalse(config["callback_configured"])
+        self.assertEqual(config["schema_version"], SCHEMA_VERSION)
         self.assertEqual(config["frame_interval_ms"], 750)
         self.assertEqual(config["resume_delay_ms"], 1234)
         self.assertIn("thresholds", config)
 
         health = self.client.get("/health").json()
         self.assertEqual(health["app"], APP_ID)
+        self.assertEqual(health["schema_version"], SCHEMA_VERSION)
+        self.assertTrue(health["ready"])
+        self.assertIn("dependencies", health)
+        self.assertFalse(health["perception_ws_configured"])
+        self.assertFalse(health["perception_ws_connected"])
         self.assertEqual(health["notices"], 0)
         self.assertEqual(health["feedback"], 0)
         self.assertEqual(health["pending_callbacks"], 0)

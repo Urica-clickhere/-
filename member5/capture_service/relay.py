@@ -11,6 +11,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect as ws_connect
 
 from .config import Settings
+from .perception import PerceptionFanout
 from .quality import AUDIO_FRAME_BYTES, AudioQualityMonitor
 
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -26,7 +27,13 @@ def build_voice_url(base: str, session_id: str, slow: bool) -> str:
 
 
 async def run_capture_relay(
-    ws: WebSocket, *, session_id: str, slow: bool, settings: Settings, client_playback: bool = False
+    ws: WebSocket,
+    *,
+    session_id: str,
+    slow: bool,
+    settings: Settings,
+    client_playback: bool = False,
+    fanout: PerceptionFanout | None = None,
 ) -> None:
     """ws 已完成 accept。连接配置的成员二 WS 并双向转发。
 
@@ -35,6 +42,7 @@ async def run_capture_relay(
     - 收到 endpoint 后停止向成员二转发，直到 reply / no_speech 后恢复；
     - 数字人模式等浏览器播完发送 resume，普通采集页仍可延迟自动恢复；
     - error 不自动恢复。
+    - 同一音频帧在主链路转发成功后，非阻塞旁路给成员一感知网关。
     """
     voice_url = build_voice_url(settings.voice_ws_url, session_id, slow)
     try:
@@ -98,6 +106,9 @@ async def run_capture_relay(
                         await upstream.send(payload)
                     except Exception:
                         return
+                    if fanout is not None:
+                        with suppress(Exception):
+                            fanout.send_frame(payload)
                     if report is not None:
                         await to_browser({"event": "quality", "audio": report})
                     continue
@@ -145,6 +156,9 @@ async def run_capture_relay(
                     reply_ready.set()
                     if not client_playback:
                         schedule_resume()
+                # 成员二后续版本会带 session_id/turn_id；原样透传，缺失时补 session_id。
+                if "session_id" not in data:
+                    data["session_id"] = session_id
                 await to_browser(data)
         except Exception:
             return

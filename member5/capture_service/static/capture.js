@@ -732,7 +732,9 @@
       const resp = await fetch('/api/config', { cache: 'no-store' });
       config = await resp.json();
       $('cfgVoice').textContent = config.voice_relay_enabled ? '已配置' : '未配置';
-      $('cfgPerception').textContent = config.perception_configured ? '已配置（帧将转发）' : '未配置（仅质量检查）';
+      const videoLink = config.perception_configured ? '视频已配置' : '视频未配置';
+      const audioLink = config.perception_ws_configured ? '音频旁路已配置' : '音频旁路未配置';
+      $('cfgPerception').textContent = videoLink + ' / ' + audioLink;
       $('cfgCallback').textContent = config.callback_configured ? '已配置' : '未配置（仅本地保存）';
       $('cfgInterval').textContent = (Number(config.frame_interval_ms) || 500) + ' ms';
     } catch {

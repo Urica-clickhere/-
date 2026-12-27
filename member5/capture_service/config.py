@@ -45,6 +45,7 @@ class Settings:
     port: int = 8770
     voice_ws_url: str = "ws://127.0.0.1:8765/ws/voice"
     perception_url: str = ""
+    perception_ws_url: str = ""
     callback_url: str = ""
     data_dir: Path = field(default_factory=default_data_dir)
     resume_delay_ms: int = 2000
@@ -64,6 +65,7 @@ class Settings:
             port=_env_int("A22_CAPTURE_PORT", 8770, 1, 65535),
             voice_ws_url=os.getenv("A22_VOICE_WS_URL", "ws://127.0.0.1:8765/ws/voice").strip(),
             perception_url=os.getenv("A22_PERCEPTION_URL", "").strip(),
+            perception_ws_url=os.getenv("A22_PERCEPTION_WS_URL", "").strip(),
             callback_url=os.getenv("A22_FEEDBACK_CALLBACK_URL", "").strip(),
             data_dir=Path(os.getenv("A22_CAPTURE_DATA_DIR", str(default_data_dir()))).expanduser(),
             resume_delay_ms=_env_int("A22_CAPTURE_RESUME_DELAY_MS", 2000, 0, 60000),

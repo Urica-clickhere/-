@@ -18,9 +18,10 @@ from fastapi.staticfiles import StaticFiles
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from . import APP_ID, __version__
+from . import APP_ID, SCHEMA_VERSION, __version__
 from .config import Settings
 from .forward import Forwarder
+from .perception import PerceptionFanout
 from .quality import FrameError, video_frame_quality
 from .relay import SESSION_RE, run_capture_relay
 from .store import Conflict, StateStore
@@ -147,6 +148,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         callback_timeout=settings.callback_timeout,
     )
     inflight: set[str] = set()
+    active_perception: set[PerceptionFanout] = set()
 
     async def deliver_callback(feedback_id: str) -> dict[str, Any] | None:
         if feedback_id in inflight:
@@ -247,8 +249,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "app": APP_ID,
                 "version": __version__,
+                "schema_version": SCHEMA_VERSION,
                 "voice_relay_enabled": bool(settings.voice_ws_url),
                 "perception_configured": forwarder.perception_configured,
+                "perception_ws_configured": bool(settings.perception_ws_url),
                 "callback_configured": forwarder.callback_configured,
                 "frame_interval_ms": settings.frame_interval_ms,
                 "resume_delay_ms": settings.resume_delay_ms,
@@ -261,17 +265,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health")
     async def health():
         stats = await store.stats()
+        perception_ws_configured = bool(settings.perception_ws_url)
+        perception_ws_connected = any(item.connected for item in active_perception)
         return JSONResponse(
             {
                 "app": APP_ID,
                 "version": __version__,
+                "schema_version": SCHEMA_VERSION,
+                "ready": True,
                 "voice_relay_enabled": bool(settings.voice_ws_url),
                 "perception_configured": forwarder.perception_configured,
+                "perception_ws_configured": perception_ws_configured,
+                "perception_ws_connected": perception_ws_connected,
                 "callback_configured": forwarder.callback_configured,
                 "notices": stats["notices"]["total"],
                 "feedback": stats["feedback"]["total"],
                 "pending_callbacks": stats["callbacks"]["pending"],
                 "failed_callbacks": stats["callbacks"]["failed"],
+                "dependencies": {
+                    "member1": {
+                        "configured": bool(forwarder.perception_configured) or perception_ws_configured,
+                        "video_configured": forwarder.perception_configured,
+                        "perception_ws_configured": perception_ws_configured,
+                        "perception_ws_connected": perception_ws_connected,
+                    },
+                    "member2": {"configured": bool(settings.voice_ws_url)},
+                    "member3": {"configured": forwarder.callback_configured},
+                },
             },
             headers=NO_STORE,
         )
@@ -447,10 +467,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await ws.send_json({"event": "error", "code": "voice_not_configured"})
                 await ws.close(1011, "voice not configured")
             return
-        await run_capture_relay(
-            ws, session_id=session_id, slow=slow, settings=settings,
-            client_playback=ws.query_params.get("playback") == "client",
-        )
+        fanout: PerceptionFanout | None = None
+        if settings.perception_ws_url:
+            fanout = PerceptionFanout(settings.perception_ws_url, session_id)
+            active_perception.add(fanout)
+            fanout.start()
+        try:
+            await run_capture_relay(
+                ws, session_id=session_id, slow=slow, settings=settings,
+                client_playback=ws.query_params.get("playback") == "client",
+                fanout=fanout,
+            )
+        finally:
+            if fanout is not None:
+                active_perception.discard(fanout)
+                await fanout.close()
 
     # 独立部署成员五时不要求存在成员四的代码或模型。
     if (AVATAR_DIR / "receiver").is_dir():

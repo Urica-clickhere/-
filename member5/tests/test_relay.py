@@ -40,19 +40,22 @@ def voice_stub(scripted: bool = False):
         state["connections"] += 1
         try:
             state["paths"].append(ws.request.path)
+            sid = parse_qs(urlsplit(ws.request.path).query).get("session_id", [""])[0]
         except Exception:
-            pass
+            sid = ""
+        base = {"session_id": sid, "turn_id": "turn-1"}
         count = 0
         async for message in ws:
             if isinstance(message, (bytes, bytearray)):
                 state["frames"].append(bytes(message))
                 count += 1
                 if scripted and count == 1:
-                    await ws.send(json.dumps({"event": "pending"}))
-                    await ws.send(json.dumps({"event": "endpoint"}))
+                    await ws.send(json.dumps({**base, "event": "pending"}))
+                    await ws.send(json.dumps({**base, "event": "endpoint"}))
                     await ws.send(
                         json.dumps(
                             {
+                                **base,
                                 "event": "reply",
                                 "reply": "好的",
                                 "intent": "chat",
@@ -64,7 +67,7 @@ def voice_stub(scripted: bool = False):
             else:
                 state["texts"].append(message)
                 if message == "finish":
-                    await ws.send(json.dumps({"event": "no_speech"}))
+                    await ws.send(json.dumps({**base, "event": "no_speech"}))
 
     async def start():
         server = await serve(handler, "127.0.0.1", 0)
@@ -149,6 +152,9 @@ class RelayTests(unittest.TestCase):
                 reply = ws.receive_json()
                 self.assertEqual(reply["event"], "reply")
                 self.assertEqual(reply["reply"], "好的")
+                # 成员二事件里的 session_id/turn_id 原样透传给浏览器。
+                self.assertEqual(reply["session_id"], "relay-pause")
+                self.assertEqual(reply["turn_id"], "turn-1")
 
                 # endpoint 之后处于暂停状态：这些帧不应转发给成员二
                 ws.send_bytes(FRAME_B)

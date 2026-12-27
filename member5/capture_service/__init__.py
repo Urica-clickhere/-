@@ -2,3 +2,4 @@
 
 __version__ = "0.1.2"
 APP_ID = "a22-capture-v1"
+SCHEMA_VERSION = "1.0"

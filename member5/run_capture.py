@@ -26,6 +26,7 @@ def main() -> None:
     cli.add_argument("--no-browser", action="store_true")
     cli.add_argument("--voice-ws-url", default=settings.voice_ws_url)
     cli.add_argument("--perception-url", default=settings.perception_url)
+    cli.add_argument("--perception-ws-url", default=settings.perception_ws_url)
     cli.add_argument("--callback-url", default=settings.callback_url)
     cli.add_argument("--data-dir", default=str(settings.data_dir))
     args = cli.parse_args()
@@ -37,6 +38,7 @@ def main() -> None:
         port=args.port,
         voice_ws_url=args.voice_ws_url,
         perception_url=args.perception_url,
+        perception_ws_url=args.perception_ws_url,
         callback_url=args.callback_url,
         data_dir=Path(args.data_dir),
     )

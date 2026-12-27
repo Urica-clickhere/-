@@ -14,6 +14,7 @@
 | --- | --- |
 | 麦克风语音采集链路 | 浏览器采集麦克风音频 → 成员五 Python 服务按成员二现有契约（20 ms、16 kHz、PCM16、640 字节/帧，含静音帧）转发到 `/ws/voice`；Python 侧校验帧长并统计音频质量；承接 `pending` / `resumed` / `endpoint` / `reply` / `no_speech` / `error`，`endpoint` 后暂停转发，回复后由 `resume` 或延迟自动恢复；页面提供实时电平条、本地采集帧计数与**本轮录音回听**（仅浏览器内存，不落盘），便于确认录入了什么 |
 | 摄像头视频采集与质量保障 | 浏览器定时抓 JPEG 帧上传 → Python 侧解码校验、计算亮度/清晰度/告警 → 按 `A22_PERCEPTION_URL` 转发给成员一；原始音视频**不落盘** |
+| 音频感知旁路（协议 v1.1） | 同一 640 字节 PCM 帧在转发成员二成功后，非阻塞旁路到成员一 `WS /ws/perception`（`A22_PERCEPTION_WS_URL`，默认关闭）；`endpoint` 后暂停、恢复后继续，连接失败/断开不影响语音主链路 |
 | 家属告知触达 | 接收成员三告知（`POST /family-notices`，幂等），本地保存，家属端页面 `/family` 展示未读/已读与告知内容 |
 | 反馈回流闭环 | 家属提交「有帮助 / 没帮助 / 备注」→ 本地持久化 → 配置回调地址时回传告知来源，失败自动重试，支持手动重试 |
 
@@ -76,10 +77,11 @@ capture_service/
   forward.py         成员一转发、成员三回调
   relay.py           成员二 /ws/voice 中继与音频状态机
   app.py             FastAPI 路由与 WebSocket
+  perception.py      成员一音频感知旁路（WS /ws/perception，非阻塞队列）
   static/            采集控制台、家属端页面与脚本
 run_capture.py       独立启动入口
 requirements.txt     独立依赖清单
-tests/               32 项自动化测试（Python unittest）
+tests/               40 项自动化测试（Python unittest）
 docs/成员五-实现方案.md
 docs/成员五-测试记录.md
 docs/demo/           页面与端到端测试截图
@@ -92,8 +94,9 @@ docs/demo/           页面与端到端测试截图
 | `A22_CAPTURE_HOST` | `127.0.0.1` | 监听地址 |
 | `A22_CAPTURE_PORT` | `8770` | 端口 |
 | `A22_VOICE_WS_URL` | `ws://127.0.0.1:8765/ws/voice` | 成员二语音 WS 地址 |
-| `A22_PERCEPTION_URL` | 空 | 成员一帧转发完整 URL；空=只做质量检查 |
-| `A22_FEEDBACK_CALLBACK_URL` | 空 | 反馈回调完整 URL；空=只本地保存 |
+| `A22_PERCEPTION_URL` | 空 | 成员一视频帧 HTTP 地址；联调时设 `http://127.0.0.1:8780/perception/frames`；空=只做质量检查 |
+| `A22_PERCEPTION_WS_URL` | 空 | 成员一音频感知旁路 WS 地址；联调时设 `ws://127.0.0.1:8780/ws/perception`；空=关闭旁路 |
+| `A22_FEEDBACK_CALLBACK_URL` | 空 | 反馈回调完整 URL；联调时设 `http://127.0.0.1:8781/api/family-feedback`；空=只本地保存 |
 | `A22_CAPTURE_DATA_DIR` | `member5/` 目录下 `data/member5`（以运行目录为准） | 告知/反馈 JSON 保存目录 |
 | `A22_CAPTURE_RESUME_DELAY_MS` | `2000` | 普通采集页回复后的恢复延迟（毫秒）。数字人页等待播放确认，不使用此延迟。 |
 | `A22_CAPTURE_FRAME_INTERVAL_MS` | `500` | 浏览器视频抓帧间隔（毫秒） |
@@ -110,11 +113,12 @@ docs/demo/           页面与端到端测试截图
 .\.venv\Scripts\python.exe run_capture.py --no-browser --port 8770 `
   --voice-ws-url ws://127.0.0.1:8765/ws/voice `
   --perception-url http://127.0.0.1:8780/perception/frames `
-  --callback-url http://127.0.0.1:8781/family-feedback `
+  --perception-ws-url ws://127.0.0.1:8780/ws/perception `
+  --callback-url http://127.0.0.1:8781/api/family-feedback `
   --data-dir .\data\member5
 ```
 
-`--perception-url` 与 `--callback-url` 是**建议契约的地址**，成员一/成员三尚无仓库实现，联调时需确认路径与字段（见方案文档 3.3、3.5 节）。
+`/health` 现在返回统一的 `schema_version`、`ready`、`dependencies`，以及成员一旁路状态 `perception_ws_configured`、`perception_ws_connected`（按当前活跃采集会话统计）；`/api/config` 同样暴露 `perception_ws_configured`。成员一网关默认 `127.0.0.1:8780`，成员三反馈回调地址为 `http://127.0.0.1:8781/api/family-feedback`。
 
 ## 手工演示步骤
 
@@ -159,9 +163,9 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8770/family-notices/demo-00
 .\.venv\Scripts\python.exe -B -X utf8 -m unittest discover -s tests -v
 ```
 
-测试覆盖：音频/视频质量与阈值、告知校验/幂等/冲突/持久化、反馈与回调成功/重试/失败/手动重试、视频帧校验与成员一转发（未配置/成功/失败）、成员二 WS 中继（真实本地 WS 桩：帧转发、`pending`/`resumed`/`endpoint`/`reply`、暂停与 `resume`、自动恢复、成员二不可用）、页面与状态接口。本次完整测试记录（含浏览器端到端结果与限制）见 [docs/成员五-测试记录.md](docs/成员五-测试记录.md)。
+测试覆盖：音频/视频质量与阈值、告知校验/幂等/冲突/持久化、反馈与回调成功/重试/失败/手动重试、视频帧校验与成员一转发（未配置/成功/失败）、成员二 WS 中继（真实本地 WS 桩：帧转发、`pending`/`resumed`/`endpoint`/`reply`、暂停与 `resume`、自动恢复、成员二不可用）、音频感知旁路（`start` 握手、640 B 帧转发、暂停/恢复、断开降级、`stop`、`/health` 字段）以及页面与状态接口。当前套件共 **40 项全部通过**。完整测试记录（含浏览器端到端结果与限制）见 [docs/成员五-测试记录.md](docs/成员五-测试记录.md)。
 
-本次交付在本机（Windows，Python 3.12.14，fastapi 0.168.3 / uvicorn 0.58.0 / httpx 0.28.1 / websockets 16.1.1 / Pillow 13.0.0 / numpy 2.5.5）运行：**32 项测试全部通过**；另用仓库现有成员二 API（假识别器、规则模式）做过一次真实双服务冒烟：成员五中继收到成员二的 `pending`、`endpoint`、`reply`，HTTP 接口创建告知、提交反馈、提交视频帧均返回预期结果。测试时 Starlette 的 `TestClient` 会打印一条关于 `httpx2` 的弃用提示，不影响测试结果。
+本次交付在本机（Windows，Python 3.12.14，fastapi 0.168.3 / uvicorn 0.58.0 / httpx 0.28.1 / websockets 16.1.1 / Pillow 13.0.0 / numpy 2.5.5）运行：**40 项测试全部通过**；另用仓库现有成员二 API（假识别器、规则模式）做过一次真实双服务冒烟：成员五中继收到成员二的 `pending`、`endpoint`、`reply`，HTTP 接口创建告知、提交反馈、提交视频帧均返回预期结果。测试时 Starlette 的 `TestClient` 会打印一条关于 `httpx2` 的弃用提示，不影响测试结果。
 
 **页面加载检查**：用本机 Edge 无头模式分别打开 `/capture` 与 `/family`，确认页面脚本能正常执行并渲染配置开关（「已配置 / 未配置（仅质量检查）」等）和告知列表。另用 Playwright 驱动 Edge 做了真实麦克风采样（约 50 帧/秒）和模拟语音回放（`pending` → `endpoint` → `reply` → 自动恢复），并验证摄像头假设备下的帧上传与质量指标刷新。本轮录音回听也已验证：`endpoint` 后生成的 WAV 头（RIFF/WAVE/fmt/data）、16 kHz 单声道 16 bit、数据长度与时长一致，播放器可直接回听。
 
