@@ -19,7 +19,8 @@ from . import tts
 from .asr import InvalidAudio, LocalASR, Unavailable, decode_mp3, ffmpeg_path
 from .conversation import Conversation
 from .dialogue import PrivateTurns, waiting
-from .endpoint import Endpoint
+from .endpoint import Endpoint, FRAME_MS
+from .integration_events import SCHEMA, EventPublisher, build_dialogue_event, emit_dialogue_event
 from .turn_gru import TurnWindow, TurnPolicy
 
 NO_STORE = {"Cache-Control": "no-store"}
@@ -119,6 +120,7 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
     sessions = Sessions(os.getenv("A22_MODEL", "") if model is None else model)
     # The TTS fallback can vocalize only replies recently produced here.
     spoken = OrderedDict()
+    publisher = EventPublisher()
 
     def prune():
         sessions.expire()
@@ -146,11 +148,18 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
                 spoken.popitem(last=False)
         return response
 
+    def complete_turn(text, response, key, turn_id, start_ms=None, end_ms=None):
+        response.update(session_id=key, turn_id=turn_id)
+        event = build_dialogue_event(text, response, session_id=key, turn_id=turn_id,
+                                     start_ms=start_ms, end_ms=end_ms)
+        emit_dialogue_event(publisher, event)
+
     @asynccontextmanager
     async def lifespan(_):
         task = asyncio.create_task(cleanup())
         try:
-            yield
+            async with publisher:
+                yield
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):
@@ -159,7 +168,7 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
                 sessions.remove(key)
             spoken.clear()
 
-    app = FastAPI(title="A22 语音交互与安全", lifespan=lifespan, version="0.4.0")
+    app = FastAPI(title="A22 语音交互与安全", lifespan=lifespan, version="0.5.0")
 
     @app.get("/", include_in_schema=False)
     async def home():
@@ -177,7 +186,9 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
         ready, chat_ready, voice_ready = await asyncio.gather(
             run_in_threadpool(check_asr), run_in_threadpool(model_present, sessions.model),
             run_in_threadpool(tts.available))
-        return JSONResponse({"app": "a22-voice-v2", "asr_ready": ready, "backend": getattr(asr, "backend", "custom"),
+        return JSONResponse({"app": "a22-voice-v2", "version": app.version,
+                             "schema_version": SCHEMA, "ready": ready, **publisher.status(),
+                             "asr_ready": ready, "backend": getattr(asr, "backend", "custom"),
                              "mp3_ready": bool(ready and ffmpeg_path()), "model": sessions.model,
                              "dialogue_ready": chat_ready, "tts_ready": voice_ready,
                              "turn_model": turns.stats()}, headers=NO_STORE)
@@ -188,6 +199,8 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
         response = await answer(text, key)
         if response is None:
             raise HTTPException(409, "session cleared")
+        # An anonymous text request remains stateless in the local conversation store.
+        complete_turn(text, response, key or uuid4().hex, uuid4().hex)
         return JSONResponse(response, headers=NO_STORE)
 
     @app.delete("/dialogue/{session_id}")
@@ -233,6 +246,7 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
         events = ws.query_params.get("events") == "1"
         partial = None
         active_chat = None
+        audio_ms = 0
 
         async def preview(audio):
             try:
@@ -254,6 +268,7 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
                         partial = None
                     try:
                         pcm = detector.feed(message["bytes"])
+                        audio_ms += FRAME_MS
                     except ValueError as exc:
                         await ws.close(1008, str(exc))
                         return
@@ -265,19 +280,19 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
                     if detector.audio and active_chat is None:
                         active_chat = sessions.get(key)
                     if events and detector.pending and not before:
-                        await ws.send_json({"event": "pending"})
+                        await ws.send_json({"event": "pending", "session_id": key, "turn_id": None})
                         if len(detector.audio) <= 12 * 32000:
                             partial = asyncio.create_task(preview(bytes(detector.audio)))
                     if events and before and not detector.pending and not pcm:
                         if partial is not None:
                             partial.cancel()
                             partial = None
-                        await ws.send_json({"event": "resumed"})
+                        await ws.send_json({"event": "resumed", "session_id": key, "turn_id": None})
                 elif message.get("text") == "finish":
                     history.clear()
                     pcm = detector.take()
                     if not pcm:
-                        await ws.send_json({"event": "no_speech"})
+                        await ws.send_json({"event": "no_speech", "session_id": key, "turn_id": None})
                 else:
                     await ws.close(1003, "send PCM frames or finish")
                     return
@@ -287,22 +302,38 @@ def create_app(recognizer=None, model=None, *, turn_policy=None):
                     if partial is not None:
                         partial.cancel()
                         partial = None
-                    await ws.send_json({"event": "endpoint"})
+                    ids = {"session_id": key, "turn_id": uuid4().hex}
+                    await ws.send_json({"event": "endpoint", **ids})
                     if chat is None or not sessions.current(key, chat):
-                        await ws.send_json({"event": "no_speech"})
+                        await ws.send_json({"event": "no_speech", **ids})
                         continue
                     try:
                         transcript = await run_in_threadpool(asr.transcribe, pcm)
-                    except (Unavailable, InvalidAudio):
-                        await ws.send_json({"event": "error", "code": "asr_unavailable"})
+                    except Exception:
+                        await ws.send_json({"event": "error", **ids, "code": "asr_unavailable",
+                                            "message": "ASR unavailable"})
                         await ws.close(1011, "ASR unavailable")
                         return
-                    result = await answer(transcript, key, chat) if transcript.strip() else None
-                    del pcm, transcript
+                    try:
+                        result = None
+                        if transcript.strip():
+                            result = await answer(transcript, key, chat)
+                        if result is not None:
+                            # 16 kHz mono PCM16 = 32 bytes per ms. Count input frames,
+                            # not wall time spent waiting for ASR or local generation.
+                            complete_turn(transcript, result, key, ids["turn_id"],
+                                          audio_ms - len(pcm) // 32, audio_ms)
+                    except Exception:
+                        await ws.send_json({"event": "error", **ids, "code": "dialogue_unavailable",
+                                            "message": "Dialogue unavailable"})
+                        await ws.close(1011, "Dialogue unavailable")
+                        return
+                    finally:
+                        del pcm, transcript
                     if result is not None:
                         await ws.send_json({"event": "reply", **result})
                     else:
-                        await ws.send_json({"event": "no_speech"})
+                        await ws.send_json({"event": "no_speech", **ids})
         except WebSocketDisconnect:
             pass
         finally:
