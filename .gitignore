@@ -21,3 +21,6 @@ val/
 .env.*
 *.pem
 *.key
+!task4-digital-human/runtime/
+!task4-digital-human/audio/
+!task4-digital-human/**
