@@ -534,7 +534,9 @@ def jian_app(peizhi=None):
         hx.gengxin = time.time()
         hx.video_n += 1
         TONGJI["video_frames"] += 1
-        hx.h.wei_shipin(img, ts_ms=max(0.0, cap_ms - hx.started_ms))
+        # 与音频帧使用同一「服务端到达时刻」时钟：浏览器 captured_at 与
+        # 音频 WS started_at 的时钟/启动顺序偏差会让正常帧被误判过期。
+        hx.h.wei_shipin(img, ts_ms=max(0.0, time.time() * 1000 - hx.started_ms))
         return {"ok": True, "accepted": True, "seq": seq}
 
     # ---------------- 文本事件（成员二 -> 成员一，协议 4.5） ----------------
