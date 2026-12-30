@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal, Mapping
 
@@ -25,24 +26,59 @@ class LonelinessThresholds:
     evidence_max: int = 8
 
 
-# 文本线索：关键词 -> 归属类型。命中即作为证据。
-_TEXT_CUES: dict[str, tuple[str, ...]] = {
+# 文本线索：类别 -> (关键词, 独立强度)。
+# 强线索（思念/直陈孤独）0.34-0.38，中线索（场景/行为退缩）0.24-0.32，
+# 弱线索（情绪用词/委婉表达）0.15-0.22。类内与跨类均按概率并集合成，
+# 避免一句话撞上多个同义词就线性叠加到 high。
+_TEXT_CUE_WEIGHTS: dict[str, tuple[tuple[str, float], ...]] = {
     "missing_family": (
-        "想孩子", "想女儿", "想儿子", "想家", "没人来看", "孩子不在", "一个人在家",
-        "老伴走了", "没人说话", "很久没联系", "多久没回来",
+        ("想孩子", 0.38), ("想女儿", 0.38), ("想儿子", 0.38), ("想家", 0.34),
+        ("老伴走了", 0.38), ("没人来看", 0.32), ("孩子不在", 0.32),
+        ("没人说话", 0.30), ("很久没联系", 0.30), ("多久没回来", 0.30),
+        ("很久没回来", 0.30), ("一个人在家", 0.28),
     ),
     "social_withdrawal": (
-        "不想出门", "懒得动", "不想见人", "没劲", "不出门", "一个人在家",
+        ("不想出门", 0.32), ("不想见人", 0.32), ("不出门", 0.28),
+        ("一个人在家", 0.28), ("懒得动", 0.24), ("好久没下楼", 0.22),
+        ("不用麻烦他们", 0.22), ("没劲", 0.18),
     ),
     "low_mood": (
-        "不高兴", "难受", "心里空", "没意思", "提不起劲", "睡不着", "闷", "孤独", "孤单",
+        ("孤独", 0.38), ("孤单", 0.38), ("心里空", 0.32), ("难受", 0.30),
+        ("不高兴", 0.28), ("提不起劲", 0.28), ("睡不着", 0.24),
+        ("夜里老醒", 0.24), ("一个人吃饭", 0.24), ("睡不踏实", 0.22),
+        ("没意思", 0.20), ("闷", 0.16),
     ),
 }
 
-# 正面表述词：用于矛盾检测（用户口头说「我很好」）。
+# 兼容旧版对外可见的词表视图（仅含关键词，不含权重）。
+_TEXT_CUES: dict[str, tuple[str, ...]] = {
+    kind: tuple(cue for cue, _ in cues) for kind, cues in _TEXT_CUE_WEIGHTS.items()
+}
+
+# 正面 / 礼貌性回避表述：用于三模态矛盾检测。
 _POSITIVE_CUES: tuple[str, ...] = (
-    "我很好", "挺好的", "没事", "挺好的呢", "我没事", "都好", "不错",
+    "我很好", "挺好的", "没事", "我没事", "都好", "不错",
+    "不用操心", "别操心", "别打扰我", "别麻烦", "不用管我", "我挺好的",
 )
+
+# 命中位置之前的排除上下文：否定与转述（引用他人状态，不能算老人自己的线索）。
+_NEGATION_CUES: tuple[str, ...] = ("并不", "不是", "没有", "从不", "不再", "一点都不", "毫无", "不", "没", "无", "别", "未")
+_STRONG_NEGATION_CUES: tuple[str, ...] = ("并不", "不是", "没有", "没啥", "没什么", "从不", "不再", "一点都不", "毫无")
+_QUOTE_CUES: tuple[str, ...] = (
+    "他说", "她说", "女儿说", "儿子说", "孩子说", "邻居说", "别人说", "听说",
+    "都说", "据说", "我妈说", "医生说", "讲：", "说：", '说"', "说「", "说『",
+)
+_QUOTE_OPENERS: tuple[str, ...] = ("说：", "讲：", '说"', "说「", "说『")
+_QUOTE_ENDERS = re.compile(r"[。！？!?]")
+# 第三人称他指仅对场景类线索生效；「孩子很久没回来」属于老人自述思念，不得误排。
+_SCENE_CUES: frozenset[str] = frozenset({
+    "一个人在家", "不出门", "没人来看", "没人说话", "闷", "孤单", "孤独", "难受", "没劲",
+})
+_THIRD_PERSON_SUBJECT = re.compile(r"(?:^|[，。；：])(他|她|他们|女儿|儿子|孩子|老伴|别人|邻居|人家)(?![们说])")
+_MY_RELATIVE = re.compile(r"我(女儿|儿子|孩子|老伴|爸妈|妈妈|爸爸|家人)")
+_SENTENCE_SEP = re.compile(r"[，。！？；,.;!?]")
+# 以否定字开头的词本身已含否定语义，只被显式双重否定排除。
+_NEGATION_LEADING = ("不", "没")
 
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
@@ -53,20 +89,65 @@ def _as_mapping(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
+def _combine(weights: list[float], limit: int = 3) -> float:
+    """概率并集：1 - Π(1 - w)，同组最多取最强的 limit 条，避免同义线性叠加。"""
+    top = sorted((_clamp(w) for w in weights), reverse=True)[:limit]
+    remaining = 1.0
+    for weight in top:
+        remaining *= 1.0 - weight
+    return _clamp(1.0 - remaining)
+
+
+def _is_excluded(text: str, start: int, cue: str) -> bool:
+    """判断命中是否落在否定、引用或他指语境中。"""
+    prefix = text[:start]
+    sep = list(_SENTENCE_SEP.finditer(text, 0, start))
+    clause = text[sep[-1].end():start] if sep else prefix
+    window = clause[-4:]
+
+    if cue.startswith(_NEGATION_LEADING):
+        # 词本身以「不/没」开头：只被显式双重否定排除（如「不是不想出门」），
+        # 避免「也没意思」「也不没劲」被单字否定误排除。
+        if any(neg in window for neg in _STRONG_NEGATION_CUES):
+            return True
+    elif any(neg in window for neg in _NEGATION_CUES):
+        return True
+
+    if any(quote in clause for quote in _QUOTE_CUES):
+        return True
+    # 「孩子说：我一个人在家，没人说话。」冒号引出的转述跨逗号仍属引用，
+    # 直到出现句末标点才结束。
+    quote_opens = [prefix.rfind(opener) for opener in _QUOTE_OPENERS]
+    last_open = max(quote_opens)
+    if last_open != -1 and not _QUOTE_ENDERS.search(text[last_open:start]):
+        return True
+    if _MY_RELATIVE.search(clause):
+        return True
+    if cue in _SCENE_CUES and _THIRD_PERSON_SUBJECT.search(clause) and "我" not in clause:
+        return True
+    return False
+
+
 def _text_score(text: str) -> tuple[float, dict[str, float], list[str], bool]:
-    """文本线索打分。返回 (总分 0-1, 各类型得分, 证据列表)。"""
-    scores: dict[str, float] = {k: 0.0 for k in ("missing_family", "social_withdrawal", "low_mood")}
+    """文本线索归一化打分。返回 (总分 0-1, 各类型得分, 证据列表, 是否口头正面)。"""
+    scores: dict[str, float] = {k: 0.0 for k in _TEXT_CUE_WEIGHTS}
     evidence: list[str] = []
     if not isinstance(text, str):
         text = ""
     low = text.lower()
-    for kind, cues in _TEXT_CUES.items():
-        for cue in cues:
-            if cue in low:
-                scores[kind] = _clamp(scores[kind] + 0.28)
-                evidence.append(f"文本命中[{kind}]:{cue}")
+    for kind, cues in _TEXT_CUE_WEIGHTS.items():
+        hits: list[float] = []
+        for cue, weight in cues:
+            start = low.find(cue)
+            while start != -1:
+                if not _is_excluded(low, start, cue):
+                    hits.append(weight)
+                    evidence.append(f"文本命中[{kind}]:{cue}")
+                    break
+                start = low.find(cue, start + len(cue))
+        scores[kind] = _combine(hits)
     positive = any(cue in low for cue in _POSITIVE_CUES)
-    return _clamp(sum(scores.values())), scores, evidence, positive
+    return _combine(list(scores.values()), limit=len(scores)), scores, evidence, positive
 
 
 def _voice_score(signals: Mapping[str, Any]) -> tuple[float, list[str]]:
@@ -227,6 +308,10 @@ def assess_loneliness(
         behavior_score = behavior_base
     # 文本与行为互补：行为信号更不易伪装，权重略高；无文本时行为分直接作为总分。
     score = _clamp(0.45 * text_total + 0.55 * behavior_score) if text_total > 0 else behavior_score
+    # 多模态互证：文本与行为同时达到中等以上负面强度时，线性平均会稀释强信号，
+    # 给一个与较弱一方成比例的互证增益；归一化后不再靠同义词堆叠冲高分。
+    if text_total >= 0.40 and behavior_score >= 0.40:
+        score = _clamp(score + 0.10 * min(text_total, behavior_score))
     contradiction = bool(
         (positive_words and behavior_base - text_total >= th.contradiction_gap)
         or p_conflict >= 0.5
