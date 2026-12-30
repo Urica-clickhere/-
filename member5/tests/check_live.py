@@ -4,6 +4,7 @@
 真实运行采集服务、前端接收器、播放器与同源朗读代理，无需语音权重。
 """
 import io
+import os
 import socket
 import tempfile
 import threading
@@ -85,9 +86,12 @@ def run():
             callback_url="",
         )
         with serve(create_app(settings)) as host:
-            browser = p.chromium.launch(channel="chrome", args=[
-                "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-            ])
+            browser = p.chromium.launch(
+                channel=os.getenv("A22_PLAYWRIGHT_CHANNEL", "chrome"),
+                args=[
+                    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                ],
+            )
             try:
                 page = browser.new_page()
                 page.set_default_timeout(12000)
@@ -100,8 +104,26 @@ def run():
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
                 page.on("websocket", monitor)
                 page.goto(f"http://{host}/live")
-                page.click("#voiceStart")
-                page.wait_for_function("Number(document.querySelector('#audioFrames').textContent) > 0")
+                # /live 现在进入页面即自动申请音视频；若浏览器拦截自动播放，
+                # 先模拟页面点击解锁 AudioContext，再等待；最后才回退到手动按钮。
+                try:
+                    page.wait_for_function(
+                        "Number(document.querySelector('#audioFrames').textContent) > 0",
+                        timeout=6000,
+                    )
+                except Exception:
+                    page.mouse.click(20, 20)
+                    try:
+                        page.wait_for_function(
+                            "Number(document.querySelector('#audioFrames').textContent) > 0",
+                            timeout=6000,
+                        )
+                    except Exception:
+                        page.click("#voiceStart")
+                        page.wait_for_function(
+                            "Number(document.querySelector('#audioFrames').textContent) > 0",
+                            timeout=12000,
+                        )
                 for i, name in enumerate(("normal", "stop", "wait", "privacy", "risk",
                                           "unavailable", "error", "reset")):
                     page.click("#voiceFinish")

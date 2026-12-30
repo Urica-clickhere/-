@@ -22,6 +22,7 @@ from . import APP_ID, SCHEMA_VERSION, __version__
 from .config import Settings
 from .forward import Forwarder
 from .perception import PerceptionFanout
+from .proactive import ProactiveBroker
 from .quality import FrameError, video_frame_quality
 from .relay import SESSION_RE, run_capture_relay
 from .store import Conflict, StateStore
@@ -31,6 +32,7 @@ AVATAR_DIR = Path(__file__).resolve().parents[2] / "task4-digital-human"
 NO_STORE = {"Cache-Control": "no-store"}
 NOTICE_BODY_LIMIT = 16 * 1024
 FEEDBACK_BODY_LIMIT = 4 * 1024
+PROACTIVE_BODY_LIMIT = 8 * 1024 * 1024
 
 
 class NoticeIn(BaseModel):
@@ -84,6 +86,22 @@ class FrameIn(BaseModel):
     @classmethod
     def _captured_tz(cls, value: datetime) -> datetime:
         return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+class ProactiveIn(BaseModel):
+    """成员三/二主动陪护转发：保留 drive、audio_wav_base64 等扩展字段。"""
+
+    model_config = ConfigDict(extra="allow", str_strip_whitespace=True)
+
+    event: Literal["proactive"] = "proactive"
+    session_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    turn_id: str | None = Field(default=None, max_length=80)
+    reply: str = Field(min_length=1, max_length=2000)
+    intent: str | None = Field(default=None, max_length=64)
+    risk: list[str] | None = None
+    source: str | None = Field(default=None, max_length=64)
+    drive: dict[str, Any] | None = None
+    audio_wav_base64: str | None = None
 
 
 def _utc_iso(value: datetime | None) -> str | None:
@@ -150,6 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     inflight: set[str] = set()
     active_perception: set[PerceptionFanout] = set()
+    proactive_broker = ProactiveBroker()
 
     async def deliver_callback(feedback_id: str) -> dict[str, Any] | None:
         if feedback_id in inflight:
@@ -263,6 +282,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers=NO_STORE,
         )
 
+    @app.post("/api/proactive")
+    async def create_proactive(request: Request):
+        """接收成员三经成员二转发的主动陪护，并按 session 推送到 /live。"""
+        data = await _read_limited(request, PROACTIVE_BODY_LIMIT)
+        item = _parse_model(ProactiveIn, data)
+        payload = item.model_dump()
+        payload["event"] = "proactive"
+        payload["session_id"] = item.session_id
+        drive = payload.get("drive") if isinstance(payload.get("drive"), dict) else {}
+        if payload.get("intent") is None:
+            payload["intent"] = drive.get("intent") or "listen"
+        if payload.get("risk") is None:
+            risk = drive.get("risk")
+            payload["risk"] = risk if isinstance(risk, list) else []
+        if payload.get("source") is None:
+            payload["source"] = "member3"
+        result = proactive_broker.publish(item.session_id, payload)
+        status = 200 if result["delivered"] else 202
+        return JSONResponse(
+            {"ok": True, **result, "session_id": item.session_id},
+            status_code=status,
+            headers=NO_STORE,
+        )
+
     @app.get("/health")
     async def health():
         stats = await store.stats()
@@ -283,6 +326,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "feedback": stats["feedback"]["total"],
                 "pending_callbacks": stats["callbacks"]["pending"],
                 "failed_callbacks": stats["callbacks"]["failed"],
+                "proactive_pending": proactive_broker.pending_count(),
                 "dependencies": {
                     "member1": {
                         "configured": bool(forwarder.perception_configured) or perception_ws_configured,
@@ -473,13 +517,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             fanout = PerceptionFanout(settings.perception_ws_url, session_id)
             active_perception.add(fanout)
             fanout.start()
+        proactive_queue = proactive_broker.subscribe(session_id)
         try:
             await run_capture_relay(
                 ws, session_id=session_id, slow=slow, settings=settings,
                 client_playback=ws.query_params.get("playback") == "client",
                 fanout=fanout,
+                proactive_queue=proactive_queue,
             )
         finally:
+            proactive_broker.unsubscribe(session_id, proactive_queue)
             if fanout is not None:
                 active_perception.discard(fanout)
                 await fanout.close()

@@ -34,6 +34,7 @@ async def run_capture_relay(
     settings: Settings,
     client_playback: bool = False,
     fanout: PerceptionFanout | None = None,
+    proactive_queue: asyncio.Queue[dict] | None = None,
 ) -> None:
     """ws 已完成 accept。连接配置的成员二 WS 并双向转发。
 
@@ -71,6 +72,15 @@ async def run_capture_relay(
                 await ws.send_json(payload)
             except Exception:
                 pass
+
+    async def proactive_loop() -> None:
+        """把按 session 入队的主动陪护事件推给页面；不改变语音状态机。"""
+        assert proactive_queue is not None
+        while True:
+            payload = await proactive_queue.get()
+            if payload is None:
+                return
+            await to_browser(payload)
 
     def cancel_timer() -> None:
         task = timer["task"]
@@ -165,6 +175,9 @@ async def run_capture_relay(
 
     browser_task = asyncio.create_task(browser_loop())
     voice_task = asyncio.create_task(voice_loop())
+    proactive_task = (
+        asyncio.create_task(proactive_loop()) if proactive_queue is not None else None
+    )
     try:
         done, pending = await asyncio.wait(
             {browser_task, voice_task}, return_when=asyncio.FIRST_COMPLETED
@@ -177,9 +190,12 @@ async def run_capture_relay(
         await asyncio.gather(*pending, return_exceptions=True)
     finally:
         cancel_timer()
-        for task in (browser_task, voice_task):
+        tasks = [browser_task, voice_task]
+        if proactive_task is not None:
+            tasks.append(proactive_task)
+        for task in tasks:
             if not task.done():
                 task.cancel()
-        await asyncio.gather(browser_task, voice_task, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         with suppress(Exception):
             await upstream.close()

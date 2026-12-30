@@ -19,6 +19,7 @@
     no_speech: '未检测到有效语音',
     capture_resumed: '采集已恢复',
     error: '语音服务错误',
+    proactive: '收到主动关怀',
   };
 
   let config = null;
@@ -28,6 +29,9 @@
   let lastRecordingUrl = null;
   const live = location.pathname === '/live';
   let receiver = null;
+  let pendingProactive = [];
+  let liveAutoStarted = false;
+  const MAX_PENDING_PROACTIVE = 4;
 
   async function initLive() {
     document.body.classList.add('live');
@@ -46,6 +50,14 @@
       $('status').textContent = '可切换到普通采集';
     }
     updateVoiceButtons();
+    void autoStartLive();
+  }
+
+  async function autoStartLive() {
+    if (liveAutoStarted) return;
+    liveAutoStarted = true;
+    if (receiver) void startVoice(true);
+    void startCamera();
   }
 
   function resumeAfterReply(s) {
@@ -54,14 +66,22 @@
     }
   }
 
-  async function presentReply(s, data) {
-    if (s.turn) return;
+  async function presentReply(s, data, options = {}) {
+    const proactive = !!options.proactive;
+    if (!s || s.turn) return false;
     const turn = s.turn = new AbortController();
     // 超时先终止取音或播放，再恢复转发，避免声音进入下一轮。
     const timeout = setTimeout(() => turn.abort(), 90000);
+    if (proactive) {
+      s.proactiveMuted = true;
+      for (const track of s.stream.getAudioTracks()) track.enabled = false;
+    }
     $('stop').disabled = false;
     $('reply-text').textContent = data.reply || '';
-    setVoiceStatus('小禾正在回复，暂停转发麦克风声音', 'ok');
+    setVoiceStatus(
+      proactive ? '小禾主动关怀播报中，暂停转发麦克风声音' : '小禾正在回复，暂停转发麦克风声音',
+      'ok',
+    );
     try {
       await receiver.presentReply(data, turn.signal);
     } catch (error) {
@@ -71,9 +91,49 @@
       if (voice === s && s.turn === turn) {
         s.turn = null;
         $('stop').disabled = true;
-        resumeAfterReply(s);
+        if (proactive) {
+          s.proactiveMuted = false;
+          if (!s.paused) {
+            for (const track of s.stream.getAudioTracks()) track.enabled = true;
+          }
+          drainProactive(s);
+        } else {
+          resumeAfterReply(s);
+        }
       }
     }
+    return true;
+  }
+
+  function rememberProactive(data) {
+    if (pendingProactive.length >= MAX_PENDING_PROACTIVE) pendingProactive.shift();
+    pendingProactive.push(data);
+  }
+
+  function drainProactive(s) {
+    if (!live || !receiver || !pendingProactive.length) return;
+    if (!s || !s.ws || s.ws.readyState !== WebSocket.OPEN) return;
+    if (s.paused || s.turn || s.pending || s.proactiveMuted) return;
+    const data = pendingProactive.shift();
+    void presentReply(s, data, { proactive: true });
+  }
+
+  function handleProactiveEvent(data) {
+    const text = typeof data.reply === 'string' ? data.reply : '';
+    $('replyBox').textContent = text || '（空回复）';
+    if (live) $('reply-text').textContent = text || '';
+    logEvent('proactive' + (text ? '：' + text : ''));
+    if (!live) {
+      setVoiceStatus('收到主动关怀（普通采集页不播放）', 'ok');
+      return;
+    }
+    if (!receiver) {
+      setVoiceStatus('收到主动关怀，但数字人接收端未就绪', 'warn');
+      return;
+    }
+    rememberProactive(data);
+    if (pendingProactive.length > 1) logEvent('主动关怀已排队');
+    drainProactive(voice);
   }
 
   function makeSession() {
@@ -234,10 +294,15 @@
       renderAudio(data.audio);
       return;
     }
+    if (event === 'proactive') {
+      handleProactiveEvent(data);
+      return;
+    }
     if (live && (event === 'endpoint' || event === 'reply' || event === 'no_speech')) {
       for (const track of voice.stream.getAudioTracks()) track.enabled = false;
     }
     if (event === 'reply') {
+      if (voice) voice.pending = false;
       if (voice && !voice.paused) {
         voice.paused = true;
         finishTurn(voice);
@@ -260,6 +325,7 @@
       return;
     }
     if (event === 'error') {
+      if (voice) voice.pending = false;
       if (live) {
         stopVoice('语音服务错误，请重新开始语音采集', 'err');
         return;
@@ -279,6 +345,7 @@
           for (const track of voice.stream.getAudioTracks()) track.enabled = true;
         }
         voice.paused = false;
+        voice.pending = false;
         voice.turnFrames = [];
       }
       $('transcriptWrap').hidden = true;
@@ -286,10 +353,12 @@
       const reason = live ? '本轮结束' : (data.reason === 'client' ? '手动' : '自动');
       setVoiceStatus('采集已恢复（' + reason + '），请继续说', 'ok');
       logEvent('capture_resumed（' + reason + '）');
+      drainProactive(voice);
       return;
     }
     const text = EVENTS[event] || String(event);
     if (event === 'endpoint' || event === 'no_speech') {
+      if (voice) voice.pending = false;
       if (voice && !voice.paused) {
         voice.paused = true;
         finishTurn(voice);
@@ -298,6 +367,7 @@
       updateVoiceButtons();
       if (live && event === 'no_speech') resumeAfterReply(voice);
     } else if (event === 'pending' || event === 'resumed') {
+      if (voice) voice.pending = event === 'pending';
       setVoiceStatus(text, 'warn');
     } else {
       setVoiceStatus(text, null);
@@ -377,6 +447,7 @@
   function stopVoice(message, kind) {
     const s = voice;
     if (s && !s.paused) finishTurn(s);
+    pendingProactive = [];
     voice = null;
     cleanupVoice(s);
     $('voiceDeviceNote').textContent = '';
@@ -427,7 +498,7 @@
     }
   }
 
-  async function startVoice() {
+  async function startVoice(auto = false) {
     if (voice) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.AudioContext) {
       setVoiceStatus('当前浏览器不支持麦克风采集', 'err');
@@ -437,7 +508,7 @@
     const s = {
       ws: null, ctx: null, node: null, src: null, stream: null, gain: null,
       localFrames: 0, sentFrames: 0, startedAt: 0, lastReportAt: 0, watchdog: null,
-      paused: false, turnFrames: [],
+      paused: false, pending: false, proactiveMuted: false, turnFrames: [],
     };
     voice = s;
     if (live) {
@@ -458,7 +529,13 @@
         s.ctx = new AudioContext();
       }
       if (!s.ctx.audioWorklet) throw new Error('audioWorklet unavailable');
-      await s.ctx.resume();
+      const resumed = s.ctx.resume().catch(() => {});
+      if (auto) {
+        // 页面自动进入时浏览器可能要求先有一次用户手势；不能在这里无限等待。
+        await Promise.race([resumed, sleep(350)]);
+      } else {
+        await resumed;
+      }
       const audioConstraints = {
         channelCount: 1,
         echoCancellation: true,
@@ -476,6 +553,12 @@
       if (track) {
         track.onended = () => { if (voice === s) stopVoice('麦克风已断开', 'err'); };
         $('voiceDeviceNote').textContent = '当前：' + (track.label || '默认麦克风');
+      }
+      // 拿到麦克风授权后再尝试一次恢复 AudioContext，兼容部分浏览器的自动播放策略。
+      if (s.ctx.state === 'suspended') {
+        try {
+          await Promise.race([s.ctx.resume(), sleep(250)]);
+        } catch { /* ignore */ }
       }
       await refreshDevices();
       const url = URL.createObjectURL(new Blob(['(' + installWorklet.toString() + ')()'], { type: 'text/javascript' }));
@@ -510,6 +593,7 @@
         setVoiceStatus('语音中继已连接，请开始说话', 'ok');
         logEvent('语音中继已连接');
         updateVoiceButtons();
+        drainProactive(s);
       };
       ws.onmessage = (event) => {
         if (voice === s) handleVoiceMessage(event.data);
@@ -529,7 +613,7 @@
           $('levelFill').style.width = Math.min(100, Math.round(data.peak * 130)) + '%';
         }
         if (s.localFrames === 1) setVoiceStatus('麦克风已开始输出音频', 'ok');
-        if (s.paused) return;
+        if (s.paused || s.proactiveMuted) return;
         const socket = s.ws;
         if (!socket || socket.readyState !== WebSocket.OPEN) return;
         if (socket.bufferedAmount > 640 * 200) return;
@@ -548,7 +632,11 @@
         if (voice !== s || !s.startedAt || s.paused) return;
         const now = performance.now();
         if (s.localFrames === 0 && now - s.startedAt > 2500) {
-          setVoiceStatus('未收到麦克风音频数据：请检查系统输入设备与浏览器麦克风权限', 'err');
+          if (s.ctx && s.ctx.state === 'suspended') {
+            setVoiceStatus('浏览器暂时阻止了自动播放，请点击页面任意位置启用音频', 'warn');
+          } else {
+            setVoiceStatus('未收到麦克风音频数据：请检查系统输入设备与浏览器麦克风权限', 'err');
+          }
         } else if (s.sentFrames >= 50 && s.lastReportAt === 0 && now - s.startedAt > 4500) {
           setVoiceStatus('本地已采集音频，但服务端尚未返回质量数据，请检查语音中继连接', 'warn');
         }
@@ -742,13 +830,31 @@
     }
   }
 
+  function unlockLiveAudio() {
+    if (!live) return;
+    if (voice && voice.ctx && voice.ctx.state === 'suspended') {
+      voice.ctx.resume().then(() => {
+        if (voice) {
+          voice.startedAt = performance.now();
+          setVoiceStatus('音频已启用，请开始说话', 'ok');
+        }
+      }).catch(() => {});
+    }
+  }
+
   $('sessionId').textContent = sessionId;
   if (live) {
-    $('stop').addEventListener('click', () => voice?.turn?.abort());
+    $('stop').addEventListener('click', () => {
+      pendingProactive = [];
+      voice?.turn?.abort();
+    });
+    document.addEventListener('pointerdown', unlockLiveAudio, { capture: true });
+    document.addEventListener('keydown', unlockLiveAudio, { capture: true });
     window.addEventListener('pagehide', () => stopVoice());
     void initLive();
   }
   $('newSession').addEventListener('click', () => {
+    pendingProactive = [];
     stopVoice(null, null);
     stopCamera(null, null);
     sessionId = makeSession();
@@ -758,7 +864,7 @@
     $('eventLog').replaceChildren();
     clearRecording();
   });
-  $('voiceStart').addEventListener('click', startVoice);
+  $('voiceStart').addEventListener('click', () => startVoice());
   $('voiceStop').addEventListener('click', () => stopVoice('语音采集已停止', null));
   $('voiceFinish').addEventListener('click', () => {
     if (!voice || !voice.ws || voice.ws.readyState !== WebSocket.OPEN) return;

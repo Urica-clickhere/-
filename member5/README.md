@@ -8,13 +8,14 @@
 
 ## 本模块做什么
 
-启动小禾和本服务后，从采集页顶部进入[数字人语音对话](http://127.0.0.1:8770/live)。该模式复用麦克风连接，等播完、停止或免朗读后再恢复收音。详见[成员四联调说明](../task4-digital-human/README.md)。
+启动小禾和本服务后，从采集页顶部进入[数字人语音对话](http://127.0.0.1:8770/live)。该模式进入页面后会自动申请麦克风与摄像头（浏览器首次会弹出授权），无需手动点“开始语音采集/开始视频采集”；播完、停止或免朗读后再恢复收音。详见[成员四联调说明](../task4-digital-human/README.md)。
 
 | 能力 | 说明 |
 | --- | --- |
 | 麦克风语音采集链路 | 浏览器采集麦克风音频 → 成员五 Python 服务按成员二现有契约（20 ms、16 kHz、PCM16、640 字节/帧，含静音帧）转发到 `/ws/voice`；Python 侧校验帧长并统计音频质量；承接 `pending` / `resumed` / `endpoint` / `reply` / `no_speech` / `error`，`endpoint` 后暂停转发，回复后由 `resume` 或延迟自动恢复；页面提供实时电平条、本地采集帧计数与**本轮录音回听**（仅浏览器内存，不落盘），便于确认录入了什么 |
 | 摄像头视频采集与质量保障 | 浏览器定时抓 JPEG 帧上传 → Python 侧解码校验、计算亮度/清晰度/告警 → 按 `A22_PERCEPTION_URL` 转发给成员一；原始音视频**不落盘** |
-| 音频感知旁路（协议 v1.1） | 同一 640 字节 PCM 帧在转发成员二成功后，非阻塞旁路到成员一 `WS /ws/perception`（`A22_PERCEPTION_WS_URL`，默认关闭）；`endpoint` 后暂停、恢复后继续，连接失败/断开不影响语音主链路 |
+| 音频感知旁路（协议 v1.1） | 同一 640 字节 PCM 帧在转发成员二成功后，非阻塞旁路到成员一 `WS /ws/perception`（`A22_PERCEPTION_WS_URL`，默认 `ws://127.0.0.1:8780/ws/perception`，设为空可关闭）；`endpoint` 后暂停、恢复后继续，连接失败/断开不影响语音主链路 |
+| 主动陪护播报（协议 v1.1.1） | 接收成员三经成员二转发的 `POST /api/proactive`，按 `session_id` 入队并通过 `/ws/capture` 推送 `{"event":"proactive", ...}`（含 `reply`、`drive`、`audio_wav_base64`）；`/live` 自动启动麦克风/摄像头并交给成员四 `presentReply` 播放；无连接时在内存保留（60 秒、每会话最多 8 条） |
 | 家属告知触达 | 接收成员三告知（`POST /family-notices`，幂等），本地保存，家属端页面 `/family` 展示未读/已读与告知内容 |
 | 反馈回流闭环 | 家属提交「有帮助 / 没帮助 / 备注」→ 本地持久化 → 配置回调地址时回传告知来源，失败自动重试，支持手动重试 |
 
@@ -78,10 +79,11 @@ capture_service/
   relay.py           成员二 /ws/voice 中继与音频状态机
   app.py             FastAPI 路由与 WebSocket
   perception.py      成员一音频感知旁路（WS /ws/perception，非阻塞队列）
+  proactive.py       主动陪护事件的内存队列与按 session 分发
   static/            采集控制台、家属端页面与脚本
 run_capture.py       独立启动入口
 requirements.txt     独立依赖清单
-tests/               42 项自动化测试（Python unittest）
+tests/               49 项自动化测试（Python unittest）
 docs/成员五-实现方案.md
 docs/成员五-测试记录.md
 docs/demo/           页面与端到端测试截图
@@ -119,6 +121,36 @@ docs/demo/           页面与端到端测试截图
 ```
 
 `/health` 现在返回统一的 `schema_version`、`ready`、`dependencies`，以及成员一旁路状态 `perception_ws_configured`、`perception_ws_connected`（按当前活跃采集会话统计）；`/api/config` 同样暴露 `perception_ws_configured`。成员一网关默认 `127.0.0.1:8780`，成员三反馈回调地址为 `http://127.0.0.1:8781/api/family-feedback`。三类外部地址现在默认指向本机联调端口，完整联调无需再手工配置；独立运行且未启动成员一/成员三时，可把对应环境变量显式设为空。HTTP 转发使用 `httpx.AsyncClient(trust_env=False)`，不会被本机无效 `HTTP(S)_PROXY` 环境变量带偏。
+
+## 主动陪护与 /live 自动启动
+
+成员三的主动陪护决策（`proactive_speak`）按协议 v1.1.1 经成员二转发到成员五 `POST /api/proactive`，成员五按 `session_id` 入队，再通过该会话的 `/ws/capture` 推送 `event=proactive`。成员四只消费这条事件，不需要直连成员三或成员二。
+
+```json
+{
+  "event": "proactive",
+  "session_id": "当前 /live 的会话 ID",
+  "turn_id": "可选",
+  "reply": "我在这儿呢。今天有没有哪会儿，特别想找人说说话？",
+  "intent": "listen",
+  "risk": [],
+  "source": "member3",
+  "drive": {
+    "live2d_expression": "Sad.exp3.json",
+    "speakable": true,
+    "duration_ms": 3000,
+    "mouth_open_envelope": [0.0, 0.5, 1.0, 0.5, 0.0]
+  },
+  "audio_wav_base64": "可选；随事件携带的 WAV，由成员四直接播放"
+}
+```
+
+- 有活跃的采集连接时返回 `200`，响应 `{"ok": true, "delivered": true, "queued": false, ...}`；没有连接时按 `session_id` 暂存在内存队列并返回 `202`，同会话页面连接后自动补发。
+- 队列只在内存中：每会话最多 8 条、保留 60 秒、最多 32 个会话；不写磁盘、不记录回复原文。`/health` 增加 `proactive_pending` 便于查看待发数量。
+- `POST /api/proactive` 业务字段至少需要 `session_id` 和 `reply`；`event` 缺省为 `proactive`，`intent` 缺省 `listen`，`risk` 缺省 `[]`，`source` 缺省 `member3`；其余扩展字段（`drive`、`audio_wav_base64`、`turn_id` 等）原样透传。
+- `/live` 进入页面后会自动申请麦克风和摄像头并自动建立采集连接，无需手动点击“开始语音采集/开始视频采集”。浏览器首次会要求用户授权；如果浏览器拦截自动播放，页面提示点击任意位置启用音频（首次点击后自动恢复）。
+- 收到主动陪护时，`/live` 会把事件交给成员四 `presentReply(payload, signal)`（含 `drive` 与 `audio_wav_base64`）；播报期间暂停本地上传麦克风音频，播完自动恢复；若当前正在播报普通回复则排队，等本轮结束后播放。
+- `/capture` 普通采集页仍保持手动开始行为，不受 `/live` 自动启动影响。
 
 ## 手工演示步骤
 
@@ -163,9 +195,11 @@ Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8770/family-notices/demo-00
 .\.venv\Scripts\python.exe -B -X utf8 -m unittest discover -s tests -v
 ```
 
-测试覆盖：音频/视频质量与阈值、告知校验/幂等/冲突/持久化、反馈与回调成功/重试/失败/手动重试、视频帧校验与成员一转发（未配置/成功/失败）、成员二 WS 中继（真实本地 WS 桩：帧转发、`pending`/`resumed`/`endpoint`/`reply`、暂停与 `resume`、自动恢复、成员二不可用）、音频感知旁路（`start` 握手、640 B 帧转发、暂停/恢复、断开降级、`stop`、`/health` 字段）以及页面与状态接口。当前套件共 **42 项全部通过**。完整测试记录（含浏览器端到端结果与限制）见 [docs/成员五-测试记录.md](docs/成员五-测试记录.md)。
+测试覆盖：音频/视频质量与阈值、告知校验/幂等/冲突/持久化、反馈与回调成功/重试/失败/手动重试、视频帧校验与成员一转发（未配置/成功/失败）、成员二 WS 中继（真实本地 WS 桩：帧转发、`pending`/`resumed`/`endpoint`/`reply`、暂停与 `resume`、自动恢复、成员二不可用）、音频感知旁路（`start` 握手、640 B 帧转发、暂停/恢复、断开降级、`stop`、`/health` 字段）、主动陪护 API（活跃/离线队列、会话隔离、参数校验、大小限制、TTL 与队列上限）以及页面与状态接口。当前套件共 **49 项全部通过**。完整测试记录（含浏览器端到端结果与限制）见 [docs/成员五-测试记录.md](docs/成员五-测试记录.md)。
 
-本次交付在本机（Windows，Python 3.12.14，fastapi 0.168.3 / uvicorn 0.58.0 / httpx 0.28.1 / websockets 16.1.1 / Pillow 13.0.0 / numpy 2.5.5）运行：**42 项测试全部通过**；另用仓库现有成员二 API（假识别器、规则模式）做过一次真实双服务冒烟：成员五中继收到成员二的 `pending`、`endpoint`、`reply`，HTTP 接口创建告知、提交反馈、提交视频帧均返回预期结果。测试时 Starlette 的 `TestClient` 会打印一条关于 `httpx2` 的弃用提示，不影响测试结果。
+需要本机 Chrome/Edge 与 Playwright 时，可再执行 `python -m tests.check_live`（原有 8 个 /live 语音场景）和 `python -m tests.check_proactive_live`（/live 自动启动音视频 + 主动陪护送达成员四播放）；可用环境变量 `A22_PLAYWRIGHT_CHANNEL=msedge` 指定 Edge。
+
+本次交付在本机（Windows，Python 3.12.14，fastapi 0.168.3 / uvicorn 0.58.0 / httpx 0.28.1 / websockets 16.1.1 / Pillow 13.0.0 / numpy 2.5.5）运行：**49 项测试全部通过**；另用仓库现有成员二 API（假识别器、规则模式）做过一次真实双服务冒烟：成员五中继收到成员二的 `pending`、`endpoint`、`reply`，HTTP 接口创建告知、提交反馈、提交视频帧均返回预期结果。测试时 Starlette 的 `TestClient` 会打印一条关于 `httpx2` 的弃用提示，不影响测试结果。
 
 **页面加载检查**：用本机 Edge 无头模式分别打开 `/capture` 与 `/family`，确认页面脚本能正常执行并渲染配置开关（「已配置 / 未配置（仅质量检查）」等）和告知列表。另用 Playwright 驱动 Edge 做了真实麦克风采样（约 50 帧/秒）和模拟语音回放（`pending` → `endpoint` → `reply` → 自动恢复），并验证摄像头假设备下的帧上传与质量指标刷新。本轮录音回听也已验证：`endpoint` 后生成的 WAV 头（RIFF/WAVE/fmt/data）、16 kHz 单声道 16 bit、数据长度与时长一致，播放器可直接回听。
 
