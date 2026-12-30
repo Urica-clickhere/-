@@ -56,7 +56,7 @@ runtime/
   vendor/cubism4.min.js    (pixi-live2d-display 0.4.0)
 ```
 
-仓库不包含这些模型、库和示例 WAV。接入其他模型时需要一并核对表情文件名和口型参数。
+仓库已随本目录提供上述模型、库与示例 WAV（位于 `task4-digital-human/runtime/` 与 `audio/`，共 44 个文件，最大单文件约 1.1 MB）。接入其他模型时仍需一并核对表情文件名和口型参数。
 
 ## 独立模拟页
 
@@ -70,6 +70,6 @@ runtime/
 
 - **表情库只有 5 个**（`Normal`/`Smile`/`Sad`/`Surprised`/`Blushing`），`EMOTION_RULES` 关键词有限，「担心、害怕、生气、焦虑」等未覆盖时会落到 `Normal`；要补关键词需同步成员三 `avatar.py` 副本，`selfcheck.py` 会校验一致性。
 - **口型是 20 桶线性插值**：按 `audio.currentTime / audio.duration` 驱动，`duration` 无效时退回 `duration_ms`；WAV 实际时长与 `duration_ms` 偏差较大时口型会略有提前/滞后。无包络时退回 Web Audio RMS，音量小则口型不明显。
-- **`runtime/` 不进 Git**：新克隆的仓库直接打开 `/live` 或 8766 是笑脸，需按上文「形象和素材」放入模型与 `vendor/` 三个库；`python receiver/selfcheck.py` 会提示缺哪些文件。
+- **素材已随仓库提供**：clone 后打开 `/live` 或 8766 即可加载泉模型与示例音频；若替换模型或新增渲染库，请保持 `runtime/` 下路径与上文一致，改完跑 `python receiver/selfcheck.py` 核对。
 - **行为回归需人工**：本机没有 Node 时只能跑 `selfcheck.py`（静态契约断言，不执行 JS），`drive` 消费的 5 项行为（表情 / 包络 / 回退 / 门禁 / 主动陪护）请在 8766 页面点按钮验证。
 - **主动陪护的真实链路**：任务四只消费 `event: "proactive"`；若真实 `/live` 收不到主动陪护，先确认成员五是否已合入上游 `POST /api/proactive` 与入队改动，任务四这侧不需要再改。
